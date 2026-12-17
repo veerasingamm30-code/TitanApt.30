@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "installCommand": "npm install --include=dev",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://titanapt.up.railway.app/api/:path*" },
-    { "source": "/health/:path*", "destination": "https://titanapt.up.railway.app/health/:path*" }
+    { "source": "/api/:path*", "destination": "https://titanapt-api.vercel.app/api/:path*" },
+    { "source": "/health/:path*", "destination": "https://titanapt-api.vercel.app/health/:path*" }
   ]
 }
