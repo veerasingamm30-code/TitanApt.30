@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@titanapt/shared": "1.0.0",
+    "animejs": "^5.1.0",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "4.10.38",
     "react": "^19.3.1",

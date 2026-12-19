@@ -1,7 +1,93 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, Globe, Landmark, Lock, MapPin, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { animate, stagger, utils } from 'animejs';
 import { useApi } from '../lib/useApi';
+import { webpSource } from '../lib/images';
+
+/** prefers-reduced-motion, guarded for environments (jsdom, very old
+ *  browsers) that do not implement window.matchMedia. */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/** One coordinated Anime.js entrance for the showcase: the band heading and
+ *  the logo cards of the visible half rise and fade in together, staggered.
+ *  Runs once per successful load (never on a still-visible strip), never
+ *  under prefers-reduced-motion, and always cleans up its inline styles so a
+ *  StrictMode remount or a later reload starts from a clean, visible state.
+ *  The continuous belt loop itself stays on the compositor-driven CSS
+ *  animation in marquee.css — a per-frame JS tween would burn main-thread
+ *  time for no visual gain. */
+function playEntrance(root: HTMLElement | null): (() => void) | null {
+  if (!root) return null;
+  if (prefersReducedMotion()) {
+    return null;
+  }
+  const head = [...root.querySelectorAll<HTMLElement>('.lq-head > *')];
+  const cards = [
+    ...root.querySelectorAll<HTMLElement>('.lq-track-half:not([aria-hidden="true"]) .lq-card'),
+  ];
+  const targets = [...head, ...cards];
+  if (targets.length === 0) return null;
+  const animations = [
+    ...(head.length
+      ? [
+          animate(head, {
+            opacity: [0, 1],
+            y: [16, 0],
+            duration: 620,
+            delay: stagger(70),
+            ease: 'outExpo',
+            autoplay: true,
+          }),
+        ]
+      : []),
+    ...(cards.length
+      ? [
+          animate(cards, {
+            opacity: [0, 1],
+            y: [20, 0],
+            duration: 560,
+            delay: stagger(45, { start: 160 }),
+            ease: 'outExpo',
+            autoplay: true,
+          }),
+        ]
+      : []),
+  ];
+  return () => {
+    for (const animation of animations) {
+      animation.pause();
+      utils.cleanInlineStyles(animation);
+    }
+  };
+}
+
+/** Fade/scale the company information dialog in when it opens; a no-op under
+ *  prefers-reduced-motion. Returns its own cleanup. */
+function playPanelEntrance(panel: HTMLElement | null): (() => void) | null {
+  if (!panel) return null;
+  if (prefersReducedMotion()) {
+    return null;
+  }
+  const animation = animate(panel, {
+    opacity: [0, 1],
+    y: [18, 0],
+    scale: [0.97, 1],
+    duration: 380,
+    ease: 'outExpo',
+    autoplay: true,
+  });
+  return () => {
+    animation.pause();
+    utils.cleanInlineStyles(animation);
+  };
+}
 
 export type PublicCompany = {
   slug: string;
@@ -118,20 +204,42 @@ export function CompanyMarquee({
   const [failed, setFailed] = useState<FailingLogos>({});
   const [panel, setPanel] = useState<PublicCompany | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const bandRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   const source = provided ?? data ?? [];
   const companies = top25Order(source as MarqueeCompany[]);
   const duration = `${Math.max(40, companies.length * 5)}s`;
 
+  // one coordinated Anime.js entrance per successful load; re-armed after an
+  // error so a recovered "Try again" plays it again
+  const ready = !loading && !error && companies.length > 0;
+  const enteredRef = useRef(false);
+  useEffect(() => {
+    if (!ready) {
+      enteredRef.current = false;
+      return;
+    }
+    if (enteredRef.current) return;
+    enteredRef.current = true;
+    const stop = playEntrance(bandRef.current);
+    return () => stop?.();
+  }, [ready, companies.length]);
+
   // close the info panel with Escape and move focus into its dialog
   useEffect(() => {
     if (!panel) return;
     closeRef.current?.focus();
+    // small Anime.js entrance for the dialog; skipped under reduced motion
+    const stopPanel = playPanelEntrance(panelRef.current);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setPanel(null);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      stopPanel?.();
+    };
   }, [panel]);
 
   const track = (
@@ -141,15 +249,25 @@ export function CompanyMarquee({
       <div className="lq-track-scroll">
         <div
           className="lq-track"
-          role="list"
-          aria-label="Participating companies"
           style={{ animationDuration: duration }}
         >
           {[false, true].map((isClone) => (
-            <div key={isClone ? 'clone' : 'primary'} className="lq-track-half" aria-hidden={isClone}>
+            /* role="list" lives on each half (not the track): a list whose
+             * direct children are plain wrappers fails axe's
+             * aria-required-children check, and the halves are the wrappers
+             * the belt animation needs. The clone half is aria-hidden, so
+             * assistive tech sees exactly one list. */
+            <div
+              key={isClone ? 'clone' : 'primary'}
+              className="lq-track-half"
+              role="list"
+              aria-label="Participating companies"
+              aria-hidden={isClone}
+            >
               {companies.map((company) => {
                 const showFallback = failed[company.slug];
                 const name = marqueeName(company);
+                const webp = webpSource(company.logoUrl);
                 const cardInner = (
                   <>
                     {showFallback ? (
@@ -165,9 +283,11 @@ export function CompanyMarquee({
                          the dark band (same convention as .company-mark-logo
                          on the mock-test and company pages) */
                       <span className="lq-logo-plate">
-                        <img
-                          className="lq-logo"
-                          src={company.logoUrl}
+                        <picture>
+                          {webp && <source type="image/webp" srcSet={webp} />}
+                          <img
+                            className="lq-logo"
+                            src={company.logoUrl}
                           alt={isClone ? '' : `${name} logo`}
                           /* The whole strip animates horizontally, so lazy
                              loading never fires for offscreen cards and they
@@ -175,7 +295,8 @@ export function CompanyMarquee({
                              PNGs eagerly instead. */
                           decoding="async"
                           onError={() => setFailed((current) => ({ ...current, [company.slug]: true }))}
-                        />
+                          />
+                        </picture>
                       </span>
                     )}
                     <span className="lq-name">{name}</span>
@@ -214,6 +335,7 @@ export function CompanyMarquee({
       {variant === 'landing' && panel && (
         <div className="lq-panel-backdrop" role="presentation" onClick={() => setPanel(null)}>
           <aside
+            ref={panelRef}
             className="lq-panel"
             role="dialog"
             aria-modal="true"
@@ -230,7 +352,12 @@ export function CompanyMarquee({
                 </span>
               ) : (
                 <span className="lq-panel-logo">
-                  <img src={panel.logoUrl} alt={`${panel.name} logo`} onError={() => setFailed((current) => ({ ...current, [panel.slug]: true }))} />
+                  <picture>
+                    {webpSource(panel.logoUrl) && (
+                      <source type="image/webp" srcSet={webpSource(panel.logoUrl)!} />
+                    )}
+                    <img src={panel.logoUrl} alt={`${panel.name} logo`} onError={() => setFailed((current) => ({ ...current, [panel.slug]: true }))} />
+                  </picture>
                 </span>
               )}
               <div>
@@ -324,14 +451,14 @@ export function CompanyMarquee({
     // the company data comes from the dashboard payload, and no login-gated
     // panel is rendered.
     return (
-      <section className="lq-band lq-band-app" aria-label="Company logo showcase">
+      <section ref={bandRef} className="lq-band lq-band-app" aria-label="Company logo showcase">
         {track}
       </section>
     );
   }
 
   return (
-    <section className="lq-band" id="companies" aria-label="Company logo showcase">
+    <section ref={bandRef} className="lq-band" id="companies" aria-label="Company logo showcase">
       <div className="lq-atmosphere" aria-hidden>
         <span className="lq-glow lq-glow-a" />
         <span className="lq-glow lq-glow-b" />

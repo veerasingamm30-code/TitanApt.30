@@ -7856,6 +7856,11 @@ summary::-webkit-details-marker {
   height: 100%;
   object-fit: contain;
 }
+/* the <picture> wrapper around the logo img must not become a layout box —
+   the img's 100% sizing resolves against the mark itself */
+.company-mark-logo picture {
+  display: contents;
+}
 
 .company-mark-lg.company-mark-logo {
   padding: 13px;

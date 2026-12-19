@@ -19,7 +19,33 @@ function repoRoot(directory: string): string | null {
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 const root = repoRoot(process.cwd());
-if (root) dotenv.config({ path: path.join(root, '.env') });
+const rootEnvFile = root ? path.join(root, '.env') : null;
+if (rootEnvFile) dotenv.config({ path: rootEnvFile });
+
+const POSTGRES_URL = /^postgres(ql)?:\/\//i;
+
+/** dotenv never overwrites keys that already exist in the process
+ *  environment, so a stray shell/user-level `DATABASE_URL` (a placeholder
+ *  such as YOUR_POSTGRES_CONNECTION_STRING) silently wins over `.env` and
+ *  Prisma then fails every query with a datasource validation error. When the
+ *  inherited value cannot possibly be a PostgreSQL URL, fall back to the
+ *  repo `.env` value and say so once at startup instead of 500-ing each
+ *  request. A valid process-level value (production configuration) still
+ *  wins, as dotenv and Prisma both intend. */
+if (!POSTGRES_URL.test(process.env.DATABASE_URL ?? '') && rootEnvFile) {
+  try {
+    const parsed = dotenv.parse(fs.readFileSync(rootEnvFile));
+    if (parsed.DATABASE_URL && POSTGRES_URL.test(parsed.DATABASE_URL)) {
+      console.warn(
+        '[env] DATABASE_URL in this process is not a PostgreSQL URL; using the value from .env instead. ' +
+          'Unset the conflicting DATABASE_URL environment variable to silence this warning.',
+      );
+      process.env.DATABASE_URL = parsed.DATABASE_URL;
+    }
+  } catch {
+    // unreadable .env — the schema below reports the real problem
+  }
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

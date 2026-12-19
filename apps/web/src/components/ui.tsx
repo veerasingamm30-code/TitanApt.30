@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Inbox, LoaderCircle } from 'lucide-react';
+import { webpSource } from '../lib/images';
 
 export function Loader({ label = 'Loading' }: { label?: string }) {
   return (
@@ -75,7 +76,10 @@ export function CompanyMark({
       aria-hidden
     >
       {logoUrl && !failed ? (
-        <img src={logoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <picture>
+          {webpSource(logoUrl) && <source type="image/webp" srcSet={webpSource(logoUrl)!} />}
+          <img src={logoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        </picture>
       ) : (
         initials
       )}

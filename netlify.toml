@@ -1,0 +1,25 @@
+# Netlify deployment for the TitanApt npm-workspaces monorepo.
+# The root is the base directory: dependencies and both workspace builds run here.
+
+[build]
+  base = "/"
+  command = "npm run build -w @titanapt/shared && npm run build -w @titanapt/web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# The SPA calls the API with relative /api paths. Proxy them to the existing
+# Vercel API deployment so the browser keeps one origin (cookies + CSRF stay
+# first-party). Query strings are forwarded automatically by Netlify.
+[[redirects]]
+  from = "/api/*"
+  to = "https://titanapt-api.vercel.app/api/:splat"
+  status = 200
+  force = true
+
+# BrowserRouter deep links must be served by the SPA (only after /api/* above).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -173,6 +173,12 @@
 
 /* every logo keeps its original brand colours on a light plate — the same
    convention as .company-mark-logo on the mock-test and company pages */
+/* <picture> must not become a layout box: the img's percentage sizing below
+   resolves against the plate, so the wrapper is made transparent. */
+.lq-logo-plate picture,
+.lq-panel-logo picture {
+  display: contents;
+}
 .lq-logo-plate {
   display: grid;
   place-items: center;
