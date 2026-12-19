@@ -87,6 +87,19 @@ The local database is stored under `.pgdata/`. It is development data and may be
 
 ## Production
 
+> **Deployment target: Cloudflare only.** The production architecture is a
+> single Cloudflare Worker running the Express API plus Workers Static Assets
+> serving the built SPA, with the database on Cloudflare D1. The previous
+> Vercel / Render / Netlify configurations are obsolete and are removed at
+> cutover. **The migration is not complete yet** — see
+> [`docs/CLOUDFLARE_MIGRATION.md`](docs/CLOUDFLARE_MIGRATION.md) for the audit,
+> the required code changes, and the blockers. Do not deploy this repository to
+> the old hosts as a "Cloudflare" release.
+
+Until that migration lands, the instructions below describe the legacy
+Node/PostgreSQL deployment and remain valid only for the existing (non-Cloudflare)
+environment:
+
 1. Provision PostgreSQL and set `DATABASE_URL` to the production database.
 2. Set `NODE_ENV=production`, `WEB_ORIGIN` to the public web origin, and `COOKIE_SECURE=true`.
 3. Set `TRUST_PROXY=true` only when running behind a trusted reverse proxy.
@@ -96,6 +109,11 @@ The local database is stored under `.pgdata/`. It is development data and may be
 7. With the server running, verify the deployment using `npm run smoke`, or set `$env:SMOKE_BASE_URL="https://your-host"` before running it.
 
 Do not use the bundled embedded PostgreSQL setup or the development admin password in production. Back up the production database before migrations.
+
+Environment variables are never committed: `.env` is gitignored, only
+`.env.example` (with placeholder values) is tracked, and production secrets are
+supplied through the host's secret store — on Cloudflare, Worker secrets, not
+repository files.
 
 ## Content and import workflow
 

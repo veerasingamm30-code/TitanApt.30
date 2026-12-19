@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+
+  // TitanApt — Cloudflare-only deployment target.
+  //
+  // Architecture: ONE Worker that runs the existing Express API, plus Workers
+  // Static Assets that serve the built React SPA. Same origin for both, so the
+  // SPA keeps using its relative /api/* calls and session/CSRF cookies stay
+  // first-party (no CORS, no proxy, no external host).
+  //
+  // READ FIRST: docs/CLOUDFLARE_MIGRATION.md — this config alone does not make
+  // the app deployable. The P1-P10 code changes listed there (argon2, Prisma -> D1,
+  // pdfjs, rate limiting, env handling) are still REQUIRED and are pending approval.
+  //
+  // PENDING: `main` points at apps/api/src/worker.ts, which DOES NOT EXIST YET.
+  // It is created in Phase 3 together with the code changes in the migration doc.
+  "name": "titanapt",
+  "main": "apps/api/src/worker.ts",
+
+  // 2026-12-19. At compatibility dates >= 2026-08-04, nodejs_compat and
+  // nodejs_compat_v2 are enabled by default; they are stated explicitly here so
+  // that lowering the date cannot silently break `node:crypto` / Express.
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "upload_source_maps": true,
+
+  // Runtime logs are needed for the production verification phase.
+  "observability": {
+    "enabled": true
+  },
+
+  "assets": {
+    // Built by: npm run build -w @titanapt/web  ->  apps/web/dist
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    // React Router deep links must fall back to index.html.
+    "not_found_handling": "single-page-application",
+    // API + health go to the Worker; everything else is served as a static
+    // asset without invoking the Worker.
+    "run_worker_first": ["/api/*", "/health/*"]
+  },
+
+  // PENDING — requires explicit approval to create. No D1 database has been
+  // created, no schema has been converted and no production data has been
+  // migrated. See docs/CLOUDFLARE_MIGRATION.md for the migration and rollback
+  // plan that must be approved first.
+  //
+  // "d1_databases": [
+  //   {
+  //     "binding": "DB",
+  //     "database_name": "titanapt-db",
+  //     "database_id": "<PENDING_CREATION>",
+  //     "migrations_dir": "d1/migrations"
+  //   }
+  // ],
+
+  // NOTE: the Workers free plan allows ~10 ms CPU per request. argon2id with
+  // m=19456/t=2 (especially via WASM) can exceed that on login/signup, so a
+  // Workers Paid plan may be required. Confirm the account plan before go-live;
+  // do not set `limits.cpu_ms` above what the account plan allows.
+}
