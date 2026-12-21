@@ -1,5 +1,5 @@
 // Crack Time — genuine study-time tracking with a long-lived, pause-aware timer.
-import { Router } from 'express';
+import { Router } from '../micro-express';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { asyncHandler, parseBody } from '../lib/errors.js';

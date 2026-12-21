@@ -1,6 +1,6 @@
-﻿import type { NextFunction, Request, Response } from 'express';
+﻿import type { NextFunction, Request, Response } from '../micro-express';
 import { randomBytes } from 'node:crypto';
-import { env, isProduction } from '../env.js';
+import { env, isProduction, getEnv } from '../env.js';
 import { AppError } from '../lib/errors.js';
 import { CSRF_COOKIE, safeEqual } from '../lib/session.js';
 
@@ -9,7 +9,7 @@ const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 function cookieOptions() {
   return {
     httpOnly: false,
-    secure: env.COOKIE_SECURE || isProduction,
+    secure: env.COOKIE_SECURE || isProduction(getEnv()),
     sameSite: 'lax' as const,
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,

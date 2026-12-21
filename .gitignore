@@ -23,3 +23,43 @@ pgdata/
 
 # Local Netlify folder
 .netlify
+
+# Local wrangler dev vars (never commit secrets)
+.dev.vars
+
+# Local wrangler state and cache
+.wrangler/
+
+# Local D1 database file for wrangler dev
+.d1/
+
+# Local SQLite database files
+dev.db
+test.db
+
+# Temp files
+dump-and-import.mjs
+temp-assets-exclude/
+import-*.sql
+
+# Local screen recordings / bug captures
+Problems/
+
+# Local server stdout/stderr captures
+server-*.txt
+
+# One-off local debug probes (not part of the app)
+check-data.js
+check-db.js
+check-users.js
+launch-server.mjs
+start-api.ps1
+start-embedded-db.mjs
+test-api.mjs
+test-api2.mjs
+
+# Local dev log
+.devlog.txt
+
+.vercel
+.env*

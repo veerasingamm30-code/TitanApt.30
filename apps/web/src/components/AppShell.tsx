@@ -114,6 +114,17 @@ export function AppShell() {
         </nav>
 
         <div className="sidebar-foot">
+          <Link to="/app/settings" className="user-chip" onClick={() => setOpen(false)} aria-label="Open settings">
+            {user?.avatarUrl && !avatarBroken ? (
+              <span className="avatar avatar-image"><img src={user.avatarUrl} alt="" onError={() => setAvatarBroken(true)} /></span>
+            ) : (
+              <span className="avatar">{user?.displayName?.slice(0, 1).toUpperCase() ?? 'T'}</span>
+            )}
+            <span className="user-copy">
+              <strong>{user?.displayName}</strong>
+              <small>{user?.role === 'LEARNER' ? 'Learner' : user?.role === 'ADMIN' ? 'Administrator' : 'Reviewer'}</small>
+            </span>
+          </Link>
           <NavLink to="/app/settings" className="nav-link" onClick={() => setOpen(false)}>
             <Settings size={18} aria-hidden />
             Settings

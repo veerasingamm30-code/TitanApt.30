@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from '../micro-express';
 import type { Role } from '@prisma/client';
 import { loadSession } from '../lib/session.js';
 import { forbidden, unauthorized } from '../lib/errors.js';

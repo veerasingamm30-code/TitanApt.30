@@ -1,15 +1,14 @@
-import express from 'express';
+import { express } from './micro-express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { env, isProduction, trustedOrigins } from './env.js';
+import { getEnv, isProduction, trustedOrigins } from './env.js';
 import { requestId } from './middleware/requestId.js';
 import { attachRequestIdLocals, generalLimiter } from './middleware/rateLimits.js';
 import { requireCsrf } from './middleware/csrf.js';
 import { attachSession } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createBodyParser } from './middleware/bodyParser.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { contentRouter } from './routes/content.js';
@@ -28,7 +27,11 @@ import { publicRouter } from './routes/public.js';
 export const app = express();
 
 app.disable('x-powered-by');
-if (env.TRUST_PROXY) app.set('trust proxy', 1);
+
+// P10: Client IP comes from CF-Connecting-IP header (Workers) instead of TRUST_PROXY/req.ip
+app.set('trust proxy', true);
+
+const parsedEnv = getEnv();
 
 app.use(requestId);
 app.use(attachRequestIdLocals);
@@ -41,7 +44,7 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:'],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'", ...trustedOrigins],
+        connectSrc: ["'self'", ...trustedOrigins(parsedEnv)],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
@@ -54,40 +57,35 @@ app.use(
 );
 app.use(
   cors({
-    origin: trustedOrigins,
+    origin: trustedOrigins(parsedEnv),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Avatar-Type'],
   }),
 );
-app.use(express.json({ limit: '64kb' }));
+// P1 replacement: custom body parser (express.json() depends on body-parser ->
+// raw-body -> iconv-lite, which is not Workers-compatible).
+app.use(createBodyParser({ jsonLimit: 64 * 1024, rawLimit: 4 * 1024 * 1024 }));
 app.use(cookieParser());
 app.use(attachSession);
 
 app.use('/health', healthRouter);
-app.use('/api', generalLimiter, requireCsrf);
+app.use('/api', generalLimiter.middleware(), requireCsrf);
+// Specific path routers first (so they match before the /api catch-alls).
 app.use('/api/auth', authRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/learning', learningRouter);
-app.use('/api', contentRouter);
-app.use('/api', progressRouter);
-app.use('/api', dashboardRouter);
 app.use('/api/practice', practiceRouter);
 app.use('/api/mocks', mockRouter);
 app.use('/api/study', studyRouter);
 app.use('/api/companies', companiesRouter);
 app.use('/api/readiness', readinessRouter);
 app.use('/api/admin', adminRouter);
+// /api catch-all routers (content, progress, dashboard, search) last before 404.
+app.use('/api', contentRouter);
+app.use('/api', progressRouter);
+app.use('/api', dashboardRouter);
 app.use('/api', searchRouter);
 app.use('/api', notFoundHandler);
-
-const webDist = env.WEB_DIST_DIR ?? join(process.cwd(), 'apps/web/dist');
-if (isProduction && existsSync(webDist)) {
-  app.use(express.static(webDist, { index: false, maxAge: '1h', etag: true }));
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/health')) return next();
-    return res.sendFile(join(webDist, 'index.html'));
-  });
-}
 
 app.use(errorHandler);

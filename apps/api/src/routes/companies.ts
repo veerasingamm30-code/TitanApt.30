@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router } from '../micro-express';
 import type { Company } from '@prisma/client';
 import { prisma } from '../prisma.js';
 import { asyncHandler, notFound } from '../lib/errors.js';
@@ -7,6 +7,10 @@ import { requireAuth } from '../middleware/auth.js';
 export const companiesRouter = Router();
 
 companiesRouter.use(requireAuth);
+
+function topicSlugsArray(company: Company): string[] {
+  return company.topicSlugs ? String(company.topicSlugs).split(',').filter(Boolean) : [];
+}
 
 function companyView(company: Company) {
   return {
@@ -33,7 +37,7 @@ function companyView(company: Company) {
     },
     sourceNote: company.sourceNote,
     verifiedAt: company.verifiedAt.toISOString().slice(0, 10),
-    topicSlugs: company.topicSlugs,
+    topicSlugs: topicSlugsArray(company),
   };
 }
 
@@ -43,7 +47,9 @@ companiesRouter.get(
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const companies = await prisma.company.findMany({
       where: search
-        ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { mainBusiness: { contains: search, mode: 'insensitive' } }] }
+        ? {
+            OR: [{ name: { contains: search } }, { mainBusiness: { contains: search } }],
+          }
         : {},
       orderBy: { order: 'asc' },
     });
@@ -56,9 +62,10 @@ companiesRouter.get(
   asyncHandler(async (req, res) => {
     const company = await prisma.company.findUnique({ where: { slug: req.params.slug } });
     if (!company) throw notFound('Company profile not found.');
-    const topics = company.topicSlugs.length
+    const slugs = topicSlugsArray(company);
+    const topics = slugs.length
       ? await prisma.topic.findMany({
-          where: { slug: { in: company.topicSlugs }, isPublished: true },
+          where: { slug: { in: slugs }, isPublished: true },
           select: { slug: true, name: true, subject: true },
           orderBy: [{ subject: 'asc' }, { order: 'asc' }],
         })
@@ -68,16 +75,18 @@ companiesRouter.get(
           by: ['topicId'],
           where: {
             reviewStatus: 'APPROVED',
-            topic: { slug: { in: company.topicSlugs } },
+            topic: { slug: { in: slugs } },
           },
           _count: { _all: true },
         })
       : [];
     const topicIds = topics.length
-      ? await prisma.topic.findMany({ where: { slug: { in: company.topicSlugs } }, select: { id: true, slug: true } })
+      ? await prisma.topic.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } })
       : [];
     const slugById = new Map(topicIds.map((topic) => [topic.id, topic.slug]));
-    const countBySlug = new Map(questionCounts.map((row) => [slugById.get(row.topicId) ?? '', row._count._all]));
+    const countBySlug = new Map(
+      questionCounts.map((row) => [slugById.get(row.topicId) ?? '', Number(row._count)]),
+    );
     res.json({
       data: {
         ...companyView(company),

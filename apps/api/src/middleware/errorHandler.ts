@@ -1,5 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
-import { Prisma } from '@prisma/client';
+import type { NextFunction, Request, Response } from '../micro-express';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/errors.js';
 import { env } from '../env.js';
@@ -24,8 +23,9 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
     code = 'VALIDATION_ERROR';
     message = 'Please check the submitted values.';
     details = error.flatten();
-  } else if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === 'P2002') {
+  } else if (typeof error === 'object' && error !== null && 'code' in error) {
+    const err = error as { code: string };
+    if (err.code === 'P2002') {
       status = 409;
       code = 'CONFLICT';
       message = 'That record already exists.';

@@ -132,28 +132,43 @@ export function newIdempotencyKey(prefix: string): string {
 const AVATAR_TYPES: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
 };
 
 /** Uploads a raw avatar image (magic bytes validated server-side). */
 export async function uploadAvatar(file: File): Promise<{ user: import('@titanapt/shared').PublicUser }> {
-  const ext = AVATAR_TYPES[file.type];
-  if (!ext) {
+  // Send the browser-declared MIME type so the server can cross-check it
+  // against the file's real magic bytes. An empty type (OS mime-db gap) is
+  // allowed through — the server validates the actual format regardless.
+  const declared = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+  if (declared && !AVATAR_TYPES[declared]) {
     const body: ApiErrorBody = { error: { code: 'BAD_REQUEST', message: 'Choose a PNG, JPEG, WebP or GIF image.', requestId: '' } };
     throw new ApiError(400, body);
   }
-  const headers = new Headers({ 'x-avatar-type': ext });
-  // express.raw({ type: '*/*' }) only matches when a Content-Type header is
-  // present; a bare ArrayBuffer body would be dropped as EMPTY_FILE.
+  const headers = new Headers({ 'x-avatar-type': declared });
+  // The dev adapter and Workers body parser read non-JSON bodies only for
+  // application/octet-stream; a bare ArrayBuffer body would be dropped as
+  // EMPTY_FILE.
   headers.set('content-type', 'application/octet-stream');
   headers.set('x-csrf-token', await ensureCsrf());
-  const response = await fetch('/api/auth/avatar', {
-    method: 'POST',
-    headers,
-    credentials: 'include',
-    body: await file.arrayBuffer(),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/avatar', {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: await file.arrayBuffer(),
+    });
+  } catch (err) {
+    // A bare TypeError ("Failed to fetch") used to leak to the UI; wrap it
+    // like every other transport failure so callers show the friendly
+    // "server unreachable" message instead.
+    const wrapped = new ApiError(0, null);
+    (wrapped as unknown as { cause?: unknown }).cause = err;
+    throw wrapped;
+  }
   if (response.status === 401) window.dispatchEvent(new Event('titanapt:unauthorized'));
   if (!response.ok) throw new ApiError(response.status, await safeJson(response));
   return (await response.json()) as { user: import('@titanapt/shared').PublicUser };

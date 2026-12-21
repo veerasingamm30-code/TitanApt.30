@@ -2,15 +2,23 @@ import type { User, UserProfile } from '@prisma/client';
 import type { AccentColor, PublicUser, ThemeMode } from '@titanapt/shared';
 
 export function serializeUser(user: User & { profile: UserProfile | null }): PublicUser {
+  const profile = user.profile;
+  // Uploads persist the bytes in avatarData and clear avatarPath (the P6
+  // Workers/DB-storage migration), so gating on avatarPath alone made
+  // avatarUrl permanently null and the uploaded photo never displayed.
+  const hasAvatar = Boolean(profile?.avatarPath || profile?.avatarData?.byteLength);
   return {
     id: user.id,
     email: user.emailOriginal,
-    displayName: user.profile?.displayName ?? 'Learner',
+    displayName: profile?.displayName ?? 'Learner',
     role: user.role,
-    timezone: user.profile?.timezone ?? 'Asia/Kolkata',
-    theme: (user.profile?.theme ?? 'dark') as ThemeMode,
-    accent: (user.profile?.accent ?? 'orange') as AccentColor,
-    avatarUrl: user.profile?.avatarPath ? '/api/auth/avatar' : null,
+    timezone: profile?.timezone ?? 'Asia/Kolkata',
+    theme: (profile?.theme ?? 'dark') as ThemeMode,
+    accent: (profile?.accent ?? 'orange') as AccentColor,
+    // The version suffix changes whenever the profile row is updated, so the
+    // topbar/sidebar <img> (whose src is otherwise stable) refetches right
+    // after a replacement instead of showing the previous photo.
+    avatarUrl: hasAvatar && profile ? `/api/auth/avatar?v=${user.id}-${profile.updatedAt.getTime()}` : null,
     createdAt: user.createdAt.toISOString(),
   };
 }

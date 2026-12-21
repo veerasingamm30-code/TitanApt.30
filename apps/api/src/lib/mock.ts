@@ -1,4 +1,16 @@
-import { Difficulty, Subject } from '@prisma/client';
+// Local num definitions (replaces @prisma/client enums to avoid loading
+// Prisma Client runtime which uses Node.js fs — incompatible with Workers).
+const Difficulty = { EASY: 'EASY', MEDIUM: 'MEDIUM', HARD: 'HARD' } as const;
+const Subject = {
+  QUANTITATIVE: 'QUANTITATIVE',
+  LOGICAL: 'LOGICAL',
+  VERBAL: 'VERBAL',
+  DATA_INTERPRETATION: 'DATA_INTERPRETATION',
+  TECHNICAL: 'TECHNICAL',
+} as const;
+type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+type Subject = (typeof Subject)[keyof typeof Subject];
+
 import { z } from 'zod';
 
 export const mockMarkingSchema = z.object({

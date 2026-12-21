@@ -234,7 +234,7 @@ model Question {
   sourcePage       Int
   sourceKey        String       @unique
   sourceCheck      String?
-  companyTags      String[]     @default([])
+  companyTags      String       @default("")
   correctOptionId  String?      @unique
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -246,9 +246,9 @@ model Question {
   practiceItems  PracticeSessionQuestion[]
   mockItems      MockAttemptQuestion[]
   bookmarks      Bookmark[]
-  checkpoints    LessonCheckpoint[]
   flags          QuestionFlag[]
   candidateLinks CandidateQuestion[]
+  lessonCheckpoints LessonCheckpoint[]
 
   @@index([topicId, difficulty, reviewStatus])
   @@index([reviewStatus])
@@ -431,7 +431,7 @@ model Company {
   logoStatus   String   @default("Official logo not supplied; initials fallback in use.")
   sourceNote   String
   verifiedAt   DateTime
-  topicSlugs   String[] @default([])
+  topicSlugs   String     @default("")
   order        Int
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -589,8 +589,8 @@ model StudyDay {
   dayKey        String
   targetMinutes Int      @default(25)
   secondsTotal  Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

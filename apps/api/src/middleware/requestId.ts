@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from '../micro-express';
 import { randomUUID } from 'node:crypto';
 
 export function requestId(req: Request, res: Response, next: NextFunction) {

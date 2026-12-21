@@ -1,4 +1,4 @@
-import type { Request } from 'express';
+import type { Request } from '../micro-express';
 
 export function clientIp(req: Request): string {
   return req.ip ?? req.socket.remoteAddress ?? 'unknown';

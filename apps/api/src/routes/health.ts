@@ -1,9 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from '../micro-express';
 import { prisma } from '../prisma.js';
 
 export const healthRouter = Router();
 
-healthRouter.get('/live', (_req, res) => {
+healthRouter.get('/live', (_req: Request, res: Response) => {
   res.json({
     data: {
       status: 'ok',
@@ -14,33 +14,36 @@ healthRouter.get('/live', (_req, res) => {
   });
 });
 
-healthRouter.get('/ready', async (_req, res) => {
-  const started = performance.now();
-  try {
-    await prisma.$queryRaw`SELECT 1 AS ok`;
-    const latencyMs = Math.round((performance.now() - started) * 10) / 10;
-    const [users, topics, questions, lessons, mocks] = await Promise.all([
-      prisma.user.count(),
-      prisma.topic.count(),
-      prisma.question.count({ where: { reviewStatus: 'APPROVED' } }),
-      prisma.lesson.count({ where: { status: 'APPROVED' } }),
-      prisma.mockTest.count({ where: { status: 'PUBLISHED' } }),
-    ]);
-    res.json({
-      data: {
-        status: 'ok',
-        database: { connected: true, latencyMs },
-        content: { users, topics, approvedQuestions: questions, approvedLessons: lessons, publishedMocks: mocks },
-        timestamp: new Date().toISOString(),
-      },
-    });
-  } catch {
-    res.status(503).json({
-      error: {
-        code: 'NOT_READY',
-        message: 'The database is not reachable.',
-        requestId: res.locals.requestId ?? undefined,
-      },
-    });
-  }
-});
+healthRouter.get(
+  '/ready',
+  async (_req: Request, res: Response) => {
+    const started = performance.now();
+    try {
+      await prisma.$queryRaw`SELECT 1 AS ok`;
+      const latencyMs = Math.round((performance.now() - started) * 10) / 10;
+      const [users, topics, questions, lessons, mocks] = await Promise.all([
+        prisma.user.count(),
+        prisma.topic.count(),
+        prisma.question.count({ where: { reviewStatus: 'APPROVED' } }),
+        prisma.lesson.count({ where: { status: 'APPROVED' } }),
+        prisma.mockTest.count({ where: { status: 'PUBLISHED' } }),
+      ]);
+      res.json({
+        data: {
+          status: 'ok',
+          database: { connected: true, latencyMs },
+          content: { users, topics, approvedQuestions: questions, approvedLessons: lessons, publishedMocks: mocks },
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch {
+      res.status(503).json({
+        error: {
+          code: 'NOT_READY',
+          message: 'The database is not reachable.',
+          requestId: res.locals.requestId ?? undefined,
+        },
+      });
+    }
+  },
+);

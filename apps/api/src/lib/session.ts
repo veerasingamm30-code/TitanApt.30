@@ -1,8 +1,8 @@
-import type { Request, Response } from 'express';
+import type { Request, Response } from '../micro-express';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { User, UserProfile } from '@prisma/client';
 import { prisma } from '../prisma.js';
-import { env, isProduction } from '../env.js';
+import { env, isProduction, getEnv } from '../env.js';
 
 export const SESSION_COOKIE = 'ta_session';
 export const CSRF_COOKIE = 'ta_csrf';
@@ -16,7 +16,7 @@ export function hashToken(token: string): string {
 function sessionCookieOptions() {
   return {
     httpOnly: true,
-    secure: env.COOKIE_SECURE || isProduction,
+    secure: env.COOKIE_SECURE || isProduction(getEnv()),
     sameSite: 'lax' as const,
     path: '/',
     maxAge: SESSION_MS,
@@ -24,7 +24,7 @@ function sessionCookieOptions() {
 }
 
 export function clearSessionCookie(res: Response) {
-  res.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE || isProduction });
+  res.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE || isProduction(getEnv()) });
 }
 
 export async function createSession(userId: string, res: Response) {

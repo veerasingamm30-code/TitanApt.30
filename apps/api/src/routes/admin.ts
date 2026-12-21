@@ -1,5 +1,4 @@
-import { Router } from 'express';
-import { Prisma, ReviewStatus, QuestionFlagStatus, MockStatus } from '@prisma/client';
+import { Router } from '../micro-express';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { asyncHandler, badRequest, notFound, parseBody } from '../lib/errors.js';
@@ -7,6 +6,29 @@ import { requireRole } from '../middleware/auth.js';
 import { writeAudit } from '../lib/audit.js';
 import { questionInclude, toQuestionView } from '../lib/questionView.js';
 import { runBoundedPdfImport } from '../services/pdfImport.js';
+
+// Local enum definitions (replaces @prisma/client enums).
+const ReviewStatus = {
+  PENDING: 'PENDING',
+  NEEDS_FIX: 'NEEDS_FIX',
+  QUARANTINED: 'QUARANTINED',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  RETIRED: 'RETIRED',
+} as const;
+const QuestionFlagStatus = {
+  OPEN: 'OPEN',
+  REVIEWED: 'REVIEWED',
+  DISMISSED: 'DISMISSED',
+} as const;
+const MockStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  RETIRED: 'RETIRED',
+} as const;
+type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
+type QuestionFlagStatus = (typeof QuestionFlagStatus)[keyof typeof QuestionFlagStatus];
+type MockStatus = (typeof MockStatus)[keyof typeof MockStatus];
 
 export const adminRouter = Router();
 
@@ -60,11 +82,11 @@ adminRouter.get(
   '/questions',
   asyncHandler(async (req, res) => {
     const query = listSchema.parse(req.query);
-    const where: Prisma.QuestionWhereInput = {
+    const where: any = {
       ...(query.status ? { reviewStatus: query.status } : {}),
       ...(query.topic ? { topic: { slug: query.topic } } : {}),
       ...(query.search
-        ? { OR: [{ stem: { contains: query.search, mode: 'insensitive' } }, { sourceKey: { contains: query.search, mode: 'insensitive' } }] }
+        ? { OR: [{ stem: { contains: query.search } }, { sourceKey: { contains: query.search } }] }
         : {}),
     };
     const [total, questions] = await Promise.all([

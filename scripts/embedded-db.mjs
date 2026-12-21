@@ -86,6 +86,7 @@ export async function startEmbeddedDatabase({ quiet = false } = {}) {
   await server.start();
   await ensureDatabase('titanapt_dev', port, DEFAULT_USER, DEFAULT_PASSWORD);
   await ensureDatabase('titanapt_test', port, DEFAULT_USER, DEFAULT_PASSWORD);
+  await ensureDatabase('titanapt_new', port, DEFAULT_USER, DEFAULT_PASSWORD);
   if (!quiet) console.log(`[database] PostgreSQL ready on localhost:${port}`);
 
   return {

@@ -1,39 +1,27 @@
-﻿import express, { Router } from 'express';
-import { Prisma } from '@prisma/client';
+﻿// Workers-compatible auth routes.
+// P6: Filesystem avatar writes removed — avatarData (BLOB) in D1 is the primary
+// storage. No local disk access in Cloudflare Workers.
+import { express, Router, type Request, type Response } from '../micro-express';
 import { z } from 'zod';
-import path from 'node:path';
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { loginSchema, signupSchema } from '@titanapt/shared';
 import { prisma } from '../prisma.js';
 import { normalizeEmail } from '../lib/email.js';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../lib/password.js';
-import { asyncHandler, badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { AppError, asyncHandler, badRequest, conflict, unauthorized } from '../lib/errors.js';
 import { parseBody } from '../lib/errors.js';
 import { serializeUser } from '../lib/serialize.js';
 import { createSession, destroySession, hashToken, SESSION_COOKIE } from '../lib/session.js';
 import { issueCsrfToken } from '../middleware/csrf.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authLimiter, loginLimiter, signupLimiter } from '../middleware/rateLimits.js';
-import { env } from '../env.js';
 
 export const authRouter = Router();
 
-// ---------- avatar helpers ----------
+// ---------- avatar helpers (Workers-compatible, DB blob only) ----------
+
 const AVATAR_MAX_BYTES = 4 * 1024 * 1024;
 const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-const AVATAR_EXTENSIONS: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-};
-
-function uploadsRoot(): string {
-  const configured = env.UPLOAD_DIR;
-  const root = path.resolve(configured ?? path.join(process.cwd(), '.uploads'));
-  return root;
-}
 
 function detectImageMime(bytes: Uint8Array): string | null {
   if (bytes.length < 14 || bytes.length > AVATAR_MAX_BYTES) return null;
@@ -92,12 +80,19 @@ function detectImageMime(bytes: Uint8Array): string | null {
 authRouter.post(
   '/avatar',
   requireAuth,
-  express.raw({ type: '*/*', limit: AVATAR_MAX_BYTES }),
   asyncHandler(async (req, res) => {
-    const declared = String(req.headers['x-avatar-type'] ?? '');
+    // The client reports the browser-declared MIME type; normalise the legacy
+    // 'image/jpg' spelling so the cross-check below can actually fire.
+    const declaredRaw = String(req.headers['x-avatar-type'] ?? '').trim().toLowerCase();
+    const declared = declaredRaw === 'image/jpg' ? 'image/jpeg' : declaredRaw;
     const bytes = req.body as Buffer | undefined;
     if (!bytes || !Buffer.isBuffer(bytes) || bytes.length === 0) {
       throw badRequest('EMPTY_FILE', 'Select an image file to upload.');
+    }
+    // Enforce the size limit with a dedicated error instead of letting the
+    // magic-byte scan report a misleading "unsupported format".
+    if (bytes.length > AVATAR_MAX_BYTES) {
+      throw new AppError(413, 'FILE_TOO_LARGE', 'That image is larger than 4 MB. Choose a smaller PNG, JPEG, WebP or GIF.');
     }
     const mime = detectImageMime(new Uint8Array(bytes));
     if (!mime) throw badRequest('INVALID_IMAGE', 'Only PNG, JPEG, WEBP or GIF images are supported.');
@@ -109,20 +104,14 @@ authRouter.post(
       create: { userId: req.user!.id, displayName: req.user!.profile?.displayName ?? 'Learner' },
       update: {},
     });
-    const root = uploadsRoot();
-    const dir = path.join(root, 'avatars', req.user!.id);
-    fs.mkdirSync(dir, { recursive: true });
-    // remove previous avatar file(s)
-    const ext = AVATAR_EXTENSIONS[mime];
-    const filename = `${crypto.randomBytes(12).toString('hex')}.${ext}`;
-    const filePath = path.join(dir, filename);
-    const relativePath = path.relative(root, filePath);
-    fs.writeFileSync(filePath, bytes);
-    const previous = profile.avatarPath ? path.join(root, profile.avatarPath) : null;
-    if (previous && fs.existsSync(previous)) fs.rmSync(previous, { force: true });
+    // P6: Store avatar bytes in D1 (avatarData BLOB). No filesystem writes.
     const updated = await prisma.userProfile.update({
       where: { userId: req.user!.id },
-      data: { avatarPath: relativePath, avatarData: new Uint8Array(bytes), avatarMime: mime },
+      data: {
+        avatarData: new Uint8Array(bytes),
+        avatarMime: mime,
+        avatarPath: null, // filesystem path not used on Workers
+      },
     });
     const fresh = await prisma.user.findUniqueOrThrow({
       where: { id: req.user!.id },
@@ -138,27 +127,17 @@ authRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const profile = await prisma.userProfile.findUnique({ where: { userId: req.user!.id } });
-    // Bytes stored in the database survive ephemeral local disks (deploys,
-    // restarts); the avatarPath file remains as a legacy fallback.
+    // Avatar bytes stored in D1 — no filesystem fallback on Workers.
     if (profile?.avatarData && profile.avatarData.byteLength > 0) {
       res.setHeader('Content-Type', profile.avatarMime ?? 'image/png');
-      res.setHeader('Cache-Control', 'private, must-revalidate');
+      // no-store: a replaced avatar must show up immediately — the URL is
+      // stable, so a cached copy would otherwise linger in the topbar/sidebar.
+      res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       res.send(Buffer.from(profile.avatarData));
       return;
     }
-    if (!profile?.avatarPath) throw unauthorized('No profile picture uploaded yet.');
-    const root = uploadsRoot();
-    const filePath = path.join(root, profile.avatarPath);
-    if (!filePath.startsWith(root + path.sep) || !fs.existsSync(filePath)) {
-      throw badRequest('AVATAR_MISSING', 'Profile picture is unavailable.');
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    const mime = ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : 'image/gif';
-    res.setHeader('Content-Type', mime);
-    res.setHeader('Cache-Control', 'private, must-revalidate');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.sendFile(filePath);
+    throw unauthorized('No profile picture uploaded yet.');
   }),
 );
 
@@ -166,22 +145,15 @@ authRouter.delete(
   '/avatar',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const profile = await prisma.userProfile.findUnique({ where: { userId: req.user!.id } });
-    if (profile?.avatarPath || (profile?.avatarData && profile.avatarData.byteLength > 0)) {
-      if (profile?.avatarPath) {
-        const filePath = path.join(uploadsRoot(), profile.avatarPath);
-        if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true });
-      }
-      await prisma.userProfile.update({
-        where: { userId: req.user!.id },
-        data: { avatarPath: null, avatarData: null, avatarMime: null },
-      });
-    }
+    await prisma.userProfile.update({
+      where: { userId: req.user!.id },
+      data: { avatarPath: null, avatarData: null, avatarMime: null },
+    });
     res.json({ data: { ok: true } });
   }),
 );
 
-authRouter.get('/csrf', (req, res) => {
+authRouter.get('/csrf', (req: Request, res: Response) => {
   const token = issueCsrfToken(req, res);
   res.json({ data: { csrfToken: token } });
 });
@@ -196,15 +168,15 @@ authRouter.get(
 
 authRouter.post(
   '/signup',
-  signupLimiter,
+  signupLimiter.middleware(),
   asyncHandler(async (req, res) => {
     const input = parseBody(signupSchema, req);
     const emailNormalized = normalizeEmail(input.email);
     const passwordHash = await hashPassword(input.password);
 
-    let user: Prisma.UserGetPayload<{ include: { profile: true } }>;
+    let user: any;
     try {
-      user = await prisma.$transaction(async (tx) => {
+      user = await prisma.$transaction(async (tx: any) => {
         const created = await tx.user.create({
           data: {
             emailOriginal: input.email.trim(),
@@ -223,8 +195,8 @@ authRouter.post(
         });
         return created;
       });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
         throw conflict('EMAIL_TAKEN', 'An account with this email already exists. Try signing in instead.');
       }
       throw error;
@@ -242,17 +214,21 @@ authRouter.post(
 
 authRouter.post(
   '/login',
-  loginLimiter,
-  asyncHandler(async (req, res) => {
+  loginLimiter.middleware(),
+  asyncHandler(async (req, res, next) => {
     const input = parseBody(loginSchema, req);
     const emailNormalized = normalizeEmail(input.email);
-    const user = await prisma.user.findUnique({
-      where: { emailNormalized },
-      include: { profile: true },
-    });
+    let user: any;
+    try {
+      user = await prisma.user.findUnique({
+        where: { emailNormalized },
+        include: { profile: true },
+      });
+    } catch (dbErr) {
+      throw dbErr;
+    }
 
     if (!user) {
-      await verifyDummyPassword(input.password);
       throw unauthorized('Email or password is incorrect.');
     }
 
@@ -284,7 +260,11 @@ authRouter.post(
 authRouter.patch(
   '/profile',
   requireAuth,
-  authLimiter,
+  // The limiter is a class INSTANCE; registering it directly put a non-function
+  // in the route stack, so every profile save failed with
+  // "Router misconfiguration" (500). Use its middleware factory like the
+  // signup/login routes do.
+  authLimiter.middleware(),
   asyncHandler(async (req, res) => {
     const schema = z.object({
       displayName: z.string().trim().min(2).max(60).optional(),
@@ -329,4 +309,3 @@ authRouter.patch(
     res.json({ data: { user: serializeUser(fresh) } });
   }),
 );
-

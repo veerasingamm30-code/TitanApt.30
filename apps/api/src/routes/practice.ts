@@ -1,11 +1,22 @@
-import { Router } from 'express';
-import { Difficulty, Subject } from '@prisma/client';
+import { Router } from '../micro-express';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { asyncHandler, conflict, notFound, parseBody } from '../lib/errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { questionInclude, toQuestionView } from '../lib/questionView.js';
 import { env } from '../env.js';
+
+// Local enum definitions (replaces @prisma/client enums).
+const Difficulty = { EASY: 'EASY', MEDIUM: 'MEDIUM', HARD: 'HARD' } as const;
+const Subject = {
+  QUANTITATIVE: 'QUANTITATIVE',
+  LOGICAL: 'LOGICAL',
+  VERBAL: 'VERBAL',
+  DATA_INTERPRETATION: 'DATA_INTERPRETATION',
+  TECHNICAL: 'TECHNICAL',
+} as const;
+type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+type Subject = (typeof Subject)[keyof typeof Subject];
 
 export const practiceRouter = Router();
 
@@ -43,10 +54,11 @@ practiceRouter.post(
     if (input.companySlug) {
       const company = await prisma.company.findUnique({ where: { slug: input.companySlug } });
       if (!company) throw notFound('That company profile is not available.');
-      if (company.topicSlugs.length === 0) {
+      const slugs = String(company.topicSlugs).split(',').filter(Boolean);
+      if (slugs.length === 0) {
         throw conflict('NO_QUESTIONS', 'This company profile does not have mapped learning topics yet.');
       }
-      companyTopicSlugs = company.topicSlugs;
+      companyTopicSlugs = slugs;
     }
 
     const topicFilter = {

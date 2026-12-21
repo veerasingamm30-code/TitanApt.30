@@ -4,6 +4,14 @@ import { createHash } from 'node:crypto';
 import { Prisma, PrismaClient, Subject, Difficulty, LessonLevel, ReviewStatus } from '@prisma/client';
 import { hash } from '@node-rs/argon2';
 
+const argon2Options = {
+  memoryCost: 19456,
+  timeCost: 2,
+  parallelism: 1,
+  hashLen: 32,
+  saltLen: 16,
+};
+
 const prisma = new PrismaClient();
 const dataPath = (name: string) => new URL(`./data/${name}`, import.meta.url);
 
@@ -53,7 +61,7 @@ type CompanySeed = {
   logoSource: string | null;
   sourceNote: string;
   verifiedAt: string;
-  topicSlugs: string[];
+  topicSlugs: string;
 };
 
 type QuestionSeed = {
@@ -76,7 +84,7 @@ type QuestionSeed = {
   sourceKey: string;
   fingerprint: string;
   sourceCheck: string;
-  companyTags?: string[];
+  companyTags?: string;
   companySlug?: string;
 };
 
@@ -139,7 +147,7 @@ async function seedAdmin() {
     console.warn('ADMIN_EMAIL or ADMIN_PASSWORD is missing; skipping admin seed.');
     return;
   }
-  const passwordHash = await hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
+  const passwordHash = await hash(password, argon2Options);
   const emailNormalized = email.trim().normalize('NFKC').toLowerCase();
   const displayName = process.env.ADMIN_DISPLAY_NAME ?? 'TitanApt Admin';
   await prisma.user.upsert({
@@ -295,6 +303,12 @@ async function main() {
   const topics = await readJson<TopicSeed[]>('topics.json');
   const lessons = await readJson<LessonSeed[]>('lessons.json');
   const companies = await readJson<CompanySeed[]>('companies.json');
+  // Convert topicSlugs from array (JSON format) to comma-separated string (SQLite format)
+  for (const company of companies) {
+    if (Array.isArray(company.topicSlugs)) {
+      company.topicSlugs = company.topicSlugs.join(',');
+    }
+  }
   const questions = await readJson<QuestionSeed[]>('questions.json');
   const top25Questions = await readJson<QuestionSeed[]>('top25-questions.json');
   const companyMockData = await readJson<{ mocks: CompanyMockSeed[] }>('company-mocks.json');
@@ -304,7 +318,7 @@ async function main() {
     mockSet.questions.map((q) => ({
       ...q,
       reviewStatus: 'APPROVED',
-      companyTags: [q.companyName],
+      companyTags: q.companyName,
       sourceCheck: 'Answer provided in the source PDF answer key (original facts verified by the set author).',
     })),
   );
@@ -351,7 +365,8 @@ async function main() {
 
   const companiesByTopic = new Map<string, string[]>();
   for (const company of companies) {
-    for (const slug of company.topicSlugs) {
+    const slugs = String(company.topicSlugs).split(',').filter(Boolean);
+    for (const slug of slugs) {
       const names = companiesByTopic.get(slug) ?? [];
       names.push(company.name);
       companiesByTopic.set(slug, names);
@@ -432,11 +447,9 @@ async function main() {
       sourcePage: question.sourcePage,
       sourceKey: question.sourceKey,
       sourceCheck: question.sourceCheck || null,
-      companyTags: question.companyTags?.length
-        ? question.companyTags
-        : ((question as { companyName?: string }).companyName
-          ? [(question as { companyName?: string }).companyName!]
-          : (companiesByTopic.get(topic.slug) ?? []).slice(0, 8)),
+      companyTags: String(question.companyTags ?? '') || ((question as { companyName?: string }).companyName
+          ? String((question as { companyName?: string }).companyName)
+          : String((companiesByTopic.get(topic.slug) ?? []).slice(0, 8).join(','))),
     };
 
     const row = await prisma.question.upsert({

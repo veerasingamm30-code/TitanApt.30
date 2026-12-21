@@ -1,66 +1,39 @@
-import dotenv from 'dotenv';
-import path from 'node:path';
-import fs from 'node:fs';
+// Workers-compatible environment configuration.
+// Replaces dotenv + fs.readFileSync with Cloudflare Worker bindings and secrets.
+// All sensitive values are supplied via `wrangler secret put` (not repository files).
+//
+// In local development, a `.dev.vars` file can be used (wrangler loads it automatically).
+// It is gitignored and must never be committed.
+
 import { z } from 'zod';
 
-// Workspace scripts run with cwd set to apps/api, so plain `dotenv/config`
-// misses the root .env. Locate the repo root (contains prisma/schema.prisma)
-// and load its .env explicitly; keep the normal fallback for other signatures.
-function repoRoot(directory: string): string | null {
-  let current = directory;
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (fs.existsSync(path.join(current, 'prisma', 'schema.prisma'))) return current;
-    const parent = path.dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  return null;
-}
-
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-const root = repoRoot(process.cwd());
-const rootEnvFile = root ? path.join(root, '.env') : null;
-if (rootEnvFile) dotenv.config({ path: rootEnvFile });
-
-const POSTGRES_URL = /^postgres(ql)?:\/\//i;
-
-/** dotenv never overwrites keys that already exist in the process
- *  environment, so a stray shell/user-level `DATABASE_URL` (a placeholder
- *  such as YOUR_POSTGRES_CONNECTION_STRING) silently wins over `.env` and
- *  Prisma then fails every query with a datasource validation error. When the
- *  inherited value cannot possibly be a PostgreSQL URL, fall back to the
- *  repo `.env` value and say so once at startup instead of 500-ing each
- *  request. A valid process-level value (production configuration) still
- *  wins, as dotenv and Prisma both intend. */
-if (!POSTGRES_URL.test(process.env.DATABASE_URL ?? '') && rootEnvFile) {
-  try {
-    const parsed = dotenv.parse(fs.readFileSync(rootEnvFile));
-    if (parsed.DATABASE_URL && POSTGRES_URL.test(parsed.DATABASE_URL)) {
-      console.warn(
-        '[env] DATABASE_URL in this process is not a PostgreSQL URL; using the value from .env instead. ' +
-          'Unset the conflicting DATABASE_URL environment variable to silence this warning.',
-      );
-      process.env.DATABASE_URL = parsed.DATABASE_URL;
-    }
-  } catch {
-    // unreadable .env — the schema below reports the real problem
-  }
+interface EnvBindings {
+  DATABASE_URL?: string;
+  TEST_DATABASE_URL?: string;
+  NODE_ENV?: string;
+  PORT?: string;
+  WEB_ORIGIN?: string;
+  COOKIE_SECURE?: string;
+  TRUST_PROXY?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string;
+  ADMIN_DISPLAY_NAME?: string;
+  AUTO_SEED_ADMIN?: string;
+  WEB_DIST_DIR?: string;
+  UPLOAD_DIR?: string;
+  NO_REPEAT_DAYS?: string;
+  WEAK_AREA_MIN_ATTEMPTS?: string;
+  WEAK_AREA_THRESHOLD?: string;
 }
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_URL: z.string().optional(),
   TEST_DATABASE_URL: z.string().optional(),
   WEB_ORIGIN: z.string().default('http://localhost:5173'),
-  COOKIE_SECURE: z
-    .string()
-    .optional()
-    .transform((v) => v === 'true' || v === '1'),
-  TRUST_PROXY: z
-    .string()
-    .optional()
-    .transform((v) => v === 'true' || v === '1'),
+  COOKIE_SECURE: z.string().optional().transform((v) => v === 'true' || v === '1'),
+  TRUST_PROXY: z.string().optional().transform((v) => v === 'true' || v === '1'),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(10).optional(),
   ADMIN_DISPLAY_NAME: z.string().default('TitanApt Admin'),
@@ -72,17 +45,55 @@ const envSchema = z.object({
   WEAK_AREA_THRESHOLD: z.coerce.number().min(1).max(100).default(60),
 });
 
-const parsed = envSchema.safeParse(process.env);
-if (!parsed.success) {
-  console.error('Invalid environment configuration:');
-  for (const issue of parsed.error.issues) {
-    console.error(`- ${issue.path.join('.')}: ${issue.message}`);
+export type ParsedEnv = z.infer<typeof envSchema>;
+
+let _env: ParsedEnv = envSchema.parse({
+  NODE_ENV: 'development',
+  PORT: 4000,
+  WEB_ORIGIN: 'http://localhost:5173',
+  ADMIN_DISPLAY_NAME: 'TitanApt Admin',
+});
+
+/**
+ * Parse and store the Worker environment bindings.
+ * Called by the Worker's fetch handler before processing requests.
+ */
+export function setEnv(bindings: EnvBindings) {
+  const parsed = envSchema.safeParse(bindings);
+  if (!parsed.success) {
+    throw new Error(
+      'Invalid environment configuration:\n' +
+        parsed.error.issues.map((i) => `- ${i.path.join('.')}: ${i.message}`).join('\n'),
+    );
   }
-  process.exit(1);
+  _env = parsed.data;
 }
 
-export const env = parsed.data;
-export const isProduction = env.NODE_ENV === 'production';
-export const trustedOrigins = env.WEB_ORIGIN.split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+/**
+ * Return the parsed environment.
+ */
+export function getEnv(): ParsedEnv {
+  return _env;
+}
+
+/**
+ * Backward-compatible export of `env` for modules that import it directly.
+ * Uses a Proxy so property access always reflects the current _env value
+ * (updated by setEnv()).
+ */
+export const env = new Proxy({} as ParsedEnv, {
+  get(_target, prop: string) {
+    return _env[prop as keyof ParsedEnv];
+  },
+});
+
+export function isProduction(e?: ParsedEnv) {
+  return (e ?? _env).NODE_ENV === 'production';
+}
+
+export function trustedOrigins(e?: ParsedEnv) {
+  return (e ?? _env).WEB_ORIGIN
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}

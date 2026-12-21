@@ -68,6 +68,12 @@ export function SettingsPage() {
   if (!user) return null;
   const timezoneOptions = timezones.includes(user.timezone) ? timezones : [user.timezone, ...timezones];
   const currentAvatar = user.avatarUrl;
+  // The server already versions avatarUrl (?v=<userId>-<updatedAt>); append
+  // the local stamp with & so a fresh upload forces a reload without ever
+  // producing a malformed "…?v=x?v=y" URL.
+  const currentAvatarSrc = currentAvatar
+    ? `${currentAvatar}${currentAvatar.includes('?') ? '&' : '?'}v=${avatarStamp}`
+    : null;
 
   async function chooseAvatar(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -77,7 +83,11 @@ export function SettingsPage() {
       setError('Choose an image under 4 MB.');
       return;
     }
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+    // An empty file.type (OS mime-db gap) is allowed through — the server
+    // validates the real format from the file's magic bytes. A known but
+    // unsupported type is rejected early with a clear message.
+    const knownType = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+    if (knownType && !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(knownType)) {
       setError('Choose a PNG, JPEG, WebP or GIF image.');
       return;
     }
@@ -249,9 +259,9 @@ export function SettingsPage() {
             <span className="avatar avatar-large avatar-photo">
               {previewUrl ? (
                 <img src={previewUrl} alt="New avatar preview" />
-              ) : currentAvatar && !avatarBroken ? (
+              ) : currentAvatarSrc && !avatarBroken ? (
                 <img
-                  src={`${currentAvatar}?v=${avatarStamp}`}
+                  src={currentAvatarSrc}
                   alt={`${user.displayName} avatar`}
                   onError={() => setAvatarBroken(true)}
                 />
@@ -280,12 +290,12 @@ export function SettingsPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
               onChange={(event) => void chooseAvatar(event)}
               hidden
               aria-label="Upload avatar image"
             />
-            <small className="field-help">Square images up to 4 MB (PNG, JPEG, WebP, GIF). Your avatar appears in the sidebar topbar.</small>
+            <small className="field-help">Square images up to 4 MB (PNG, JPEG, WebP, GIF). Your avatar appears in the sidebar and top bar.</small>
             <span className="badge badge-info">{user.role === 'ADMIN' ? 'Administrator' : user.role === 'REVIEWER' ? 'Reviewer' : 'Learner'}</span>
             <dl className="fact-list">
               <div><dt>Member since</dt><dd>{formatDate(user.createdAt)}</dd></div>

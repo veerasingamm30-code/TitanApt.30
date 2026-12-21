@@ -1,8 +1,20 @@
-﻿import { Router } from 'express';
+﻿import { Router } from '../micro-express';
 import { z } from 'zod';
-import { Difficulty, Prisma, Subject } from '@prisma/client';
 import { companySlugForMockSlug } from '@titanapt/shared';
 import { prisma } from '../prisma.js';
+
+// Local enum definitions (replaces @prisma/client enums to avoid loading
+// Prisma Client runtime which uses Node.js fs — incompatible with Workers).
+const Difficulty = { EASY: 'EASY', MEDIUM: 'MEDIUM', HARD: 'HARD' } as const;
+const Subject = {
+  QUANTITATIVE: 'QUANTITATIVE',
+  LOGICAL: 'LOGICAL',
+  VERBAL: 'VERBAL',
+  DATA_INTERPRETATION: 'DATA_INTERPRETATION',
+  TECHNICAL: 'TECHNICAL',
+} as const;
+type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+type Subject = (typeof Subject)[keyof typeof Subject];
 import { asyncHandler, conflict, notFound, parseBody } from '../lib/errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { parseMarking, parseSections } from '../lib/mock.js';
@@ -185,14 +197,14 @@ mockRouter.get(
   asyncHandler(async (req, res) => {
     const mock = await prisma.mockTest.findUnique({ where: { slug: req.params.slug } });
     if (!mock || mock.status !== 'PUBLISHED') throw notFound('Mock test not found.');
-    const base: Prisma.QuestionWhereInput = {
+    const base: any = {
       reviewStatus: 'APPROVED',
       correctOptionId: { not: null },
     };
     if (isCompanyMock(mock.slug)) {
       const company = await companyForMock(mock.slug);
       if (!company) throw notFound('That company mock is not linked to a company profile anymore.');
-      base.companyTags = { has: company.name };
+      base.companyTags = { contains: company.name };
     } else {
       base.topic = { isPublished: true };
     }
@@ -206,7 +218,7 @@ mockRouter.get(
       ? {
           ...base,
           topic: {
-            ...((base.topic as Prisma.TopicWhereInput | undefined) ?? {}),
+            ...((base.topic as any) ?? {}),
             subject: requestedCategory as Subject,
             isPublished: true,
           },
@@ -282,7 +294,7 @@ async function selectConfiguredQuestions(
   if (isCompanyMock(mock.slug)) {
     const company = await companyForMock(mock.slug);
     if (!company) throw notFound('That company mock is not linked to a company profile anymore.');
-    base.companyTags = { has: company.name };
+    base.companyTags = { contains: company.name };
     sectionName = company.name;
   } else {
     base.topic = { isPublished: true };
@@ -290,7 +302,7 @@ async function selectConfiguredQuestions(
   if (config.difficulty) base.difficulty = config.difficulty;
   if (config.category) {
     base.topic = {
-      ...((base.topic as Prisma.TopicWhereInput | undefined) ?? {}),
+      ...((base.topic as any) ?? {}),
       subject: config.category,
       isPublished: true,
     };
