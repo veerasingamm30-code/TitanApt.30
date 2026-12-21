@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npx --yes prisma@6.19.3 generate --schema=../../prisma/schema.prisma && npm run build -w @titanapt/shared && npm run build -w @titanapt/api",
+  "installCommand": "npm install --include=dev"
+}

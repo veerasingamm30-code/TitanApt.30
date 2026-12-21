@@ -1,0 +1,131 @@
+{
+  "generatedAt": "2026-11-08T03:36:39.492Z",
+  "base": "http://localhost:5173",
+  "email": "probe-ui-1794108965167@example.com",
+  "checks": [
+    {
+      "name": "landing: marquee has 52 logo cards (26 x doubled track)",
+      "pass": true,
+      "detail": "imgs=52"
+    },
+    {
+      "name": "landing: all marquee logos loaded at first pass",
+      "pass": true,
+      "detail": "unloaded=0"
+    },
+    {
+      "name": "landing: company card click opens info panel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "signup: form submits and reaches the app",
+      "pass": true,
+      "detail": "http://localhost:5173/app"
+    },
+    {
+      "name": "dashboard: streak chart renders on /app",
+      "pass": true,
+      "detail": "Skip to content | TitanApt | PLACEMENT STUDIO | WORKSPACE | Dashboard | Topic lessons | Learning Hub | Practice | Crack Time | Mock tests | "
+    },
+    {
+      "name": "dashboard: company orbit section renders on /app",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "dashboard: search bar present",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "search: grouped results appear for \"number\"",
+      "pass": true,
+      "detail": "options=8"
+    },
+    {
+      "name": "theme: toggle flips data-theme",
+      "pass": true,
+      "detail": "dark -> light"
+    },
+    {
+      "name": "practice: session starts",
+      "pass": true,
+      "detail": "http://localhost:5173/app/practice/cmw7a5v14003pcvdc9wdlpv3i"
+    },
+    {
+      "name": "practice: answering shows server feedback panel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "mock: detail page loads config UI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "lessons: boolean-algebra lists lesson links",
+      "pass": true,
+      "detail": "links=3"
+    },
+    {
+      "name": "lesson: sibling nav present",
+      "pass": true,
+      "detail": "items=1"
+    },
+    {
+      "name": "lesson: sibling nav navigates",
+      "pass": true,
+      "detail": "http://localhost:5173/app/lessons/cmw63yhi0080rcv74t776gm1h -> http://localhost:5173/app/lessons/cmw644ysp080wcvdw28x7dklw"
+    },
+    {
+      "name": "learning: hub renders (volumes + progress)",
+      "pass": true,
+      "detail": "Skip to content | TitanApt | PLACEMENT STUDIO | WORKSPACE | Dashboard | Topic lessons | Learning Hub | Practice | Cr"
+    },
+    {
+      "name": "network: no endless refetch loop detected",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nav: \"Dashboard\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app"
+    },
+    {
+      "name": "nav: \"Topic lessons\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app/learn"
+    },
+    {
+      "name": "nav: \"Learning Hub\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app/learning"
+    },
+    {
+      "name": "nav: \"Practice\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app/practice"
+    },
+    {
+      "name": "nav: \"Crack Time\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app/crack-time"
+    },
+    {
+      "name": "nav: \"Mock tests\" route renders",
+      "pass": true,
+      "detail": "http://localhost:5173/app/mocks"
+    },
+    {
+      "name": "responsive: no horizontal scroll at 390px",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "badRequests": [],
+  "events": []
+}

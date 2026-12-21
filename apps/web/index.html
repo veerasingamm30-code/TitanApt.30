@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FF7900" />
+    <meta name="description" content="TitanApt is a focused aptitude learning and IT placement preparation workspace." />
+    <title>TitanApt | Aptitude learning and placement preparation</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- Inlined theme bootstrap: applies the saved theme/accent before first
+         paint (no flash) without a render-blocking network request. -->
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('titanapt-theme');
+          var accent = localStorage.getItem('titanapt-accent');
+          if (theme !== 'light' && theme !== 'dark') theme = 'dark';
+          if (['orange', 'green', 'purple', 'blue'].indexOf(accent) === -1) accent = 'orange';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          root.setAttribute('data-accent', accent);
+          root.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#080808' : '#F4F0E6');
+        } catch (error) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>TitanApt needs JavaScript enabled to run.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

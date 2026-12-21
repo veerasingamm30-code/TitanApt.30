@@ -1,0 +1,79 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+
+  // TitanApt — Cloudflare-only deployment target.
+  //
+  // Architecture: ONE Worker that runs the existing Express API, plus Workers
+  // Static Assets that serve the built React SPA. Same origin for both, so the
+  // SPA keeps using its relative /api/* calls and session/CSRF cookies stay
+  // first-party (no CORS, no proxy, no external host).
+  //
+  // P1-P10 compatibility changes applied:
+  //   P1: argon2-browser (WASM) replaces @node-rs/argon2
+  //   P2: Prisma schema → SQLite, D1 migrations replace Prisma Migrate
+  //   P3: Array columns → JSON
+  //   P4: Enums stored as TEXT (Prisma handles validation)
+  //   P5: pdfjs-dist removed; learning volumes use pre-built static indexes
+  //   P6: Avatar filesystem writes removed; DB BLOB is primary storage
+  //   P7: env.ts uses Worker bindings/secrets instead of dotenv + fs
+  //   P8: express-rate-limit in-memory (per-isolate); Durable Objects optional later
+  //   P9: express.static + SPA catch-all removed (Workers Static Assets handles it)
+  //   P10: Client IP from CF-Connecting-IP (trust proxy enabled)
+  "name": "titanapt",
+  "main": "apps/api/dist/index.js",
+
+  // 2026-12-19. nodejs_compat required for Express + Prisma on Workers.
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "upload_source_maps": true,
+
+  // Runtime logs are needed for the production verification phase.
+  "observability": {
+    "enabled": true
+  },
+
+  // D1 database binding — fresh database created for Plan B deployment.
+  // Database: titanapt-db (UUID: 899462e7-1456-4189-a191-0acd0f8304f9, region: APAC)
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "titanapt-db",
+      "database_id": "5d0210f2-0a47-4b65-adc3-80ae294e8e24",
+      "migrations_dir": "d1/migrations"
+    }
+  ],
+
+  // Environment variables supplied via `wrangler var put` or `wrangler secret put`.
+  // Never commit secrets — use `wrangler secret put ADMIN_PASSWORD` etc.
+  "vars": {
+    "NODE_ENV": "production",
+    "PORT": "8080",
+    "WEB_ORIGIN": "https://titanapt.<account-subdomain>.workers.dev",
+    "COOKIE_SECURE": "true",
+    "TRUST_PROXY": "true",
+    "ADMIN_EMAIL": "admin@titanapt.local",
+    "ADMIN_DISPLAY_NAME": "TitanApt Admin",
+    "AUTO_SEED_ADMIN": "true",
+    "NO_REPEAT_DAYS": "14",
+    "WEAK_AREA_MIN_ATTEMPTS": "10",
+    "WEAK_AREA_THRESHOLD": "60"
+  },
+
+  "assets": {
+    // Built by: npm run build -w @titanapt/web  ->  apps/web/dist
+    // NOTE: resources/aptitude-question-bank.pdf (11.9MB) exceeds Cloudflare's
+    // 5MB per-file static asset limit and was moved out of the dist directory.
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    // React Router deep links must fall back to index.html.
+    "not_found_handling": "single-page-application",
+    // API + health go to the Worker; everything else is served as a static
+    // asset without invoking the Worker.
+    "run_worker_first": ["/api/*", "/health/*"]
+  },
+
+  // NOTE: Workers free plan allows ~10 ms CPU per request. argon2id via WASM
+  // may approach this limit on login/signup. Monitor and consider a paid plan
+  // if needed. Do not set limits.cpu_ms above what the free plan allows.
+}
