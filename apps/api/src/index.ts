@@ -1,19 +1,18 @@
 // Entry point used by both `npm run build` (tsup) and `wrangler deploy`.
 // Exports a default fetch handler for Cloudflare Workers that wraps the
 // micro-express app. For local Node.js development, `npm run dev` uses
-// tsx watch on this file via the `dev` script.
+// tsx watch on this file via the `dev` script. In production (e.g. Railway)
+// the bottom of this file starts a real Node.js HTTP server.
 
-import dotenv from 'dotenv';
-import { fileURLToPath } from 'node:url';
+// Must stay first: loads .env (dev) and calls setEnv(process.env) before
+// ./app.js is evaluated — app.ts computes its CORS origins and CSP
+// connect-src list at module scope, i.e. during the import graph below.
+import './bootstrap.js';
+import http from 'node:http';
 import { app } from './app.js';
 import { setEnv } from './env.js';
 import { initPrisma } from './prisma.js';
 import { type IncomingRequest, type ServerResponse, createResponse } from './micro-express.js';
-
-// Load .env for local Node.js development (Workers use bindings instead).
-if (process.env.NODE_ENV !== 'production') {
-  dotenv.config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)) });
-}
 
 /** Build an IncomingRequest from a Workers Request. */
 function buildRequest(request: Request): IncomingRequest {
@@ -212,5 +211,43 @@ if (process.env.NODE_ENV !== 'production') {
       console.log(`TitanApt API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
       import('./routes/learning.js').then(({ warmLearningVolumes }) => warmLearningVolumes());
     });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Production Node.js server (Railway and any other plain `node dist/index.js`
+// host). The Workers path uses worker.ts, and the dev server above only runs
+// when NODE_ENV !== 'production', so without this block a production start
+// would evaluate the module and exit without ever listening on a port.
+// Railpack sets NODE_ENV=production and injects PORT; Railway's proxy reaches
+// the port the process binds (listen without a host = all interfaces).
+// ---------------------------------------------------------------------------
+if (process.env.NODE_ENV === 'production') {
+  setEnv(process.env as Record<string, unknown>);
+  await initPrisma();
+
+  const port = Number(process.env.PORT ?? 4000);
+  const server = http.createServer(app);
+
+  const shutdown = (signal: NodeJS.Signals) => {
+    console.log(`${signal} received; shutting down.`);
+    const force = setTimeout(() => {
+      console.error('Shutdown timed out.');
+      process.exit(1);
+    }, 10_000);
+    force.unref();
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled rejection:', reason);
+  });
+
+  server.listen(port, () => {
+    console.log(`TitanApt API listening on :${port} (${process.env.NODE_ENV})`);
+    import('./routes/learning.js')
+      .then(({ warmLearningVolumes }) => warmLearningVolumes())
+      .catch((err) => console.error('[warmLearningVolumes]', err instanceof Error ? err.message : err));
   });
 }
