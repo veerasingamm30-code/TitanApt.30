@@ -1,6 +1,10 @@
 ﻿import { Router } from '../micro-express';
 import { z } from 'zod';
 import { companySlugForMockSlug } from '@titanapt/shared';
+// Type-only: erased at compile time, so no Prisma Client runtime is loaded
+// (keeps this module compatible with Cloudflare Workers). Same pattern as
+// lib/audit.ts and lib/questionView.ts.
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../prisma.js';
 
 // Local enum definitions (replaces @prisma/client enums to avoid loading

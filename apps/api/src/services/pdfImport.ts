@@ -15,6 +15,11 @@ export type ImportResult = {
   chapterTitle: string;
   pagesProcessed: number;
   candidatesFound: number;
+  // Restored from the original (pre-Workers-stub) ImportResult: routes/admin.ts
+  // and the Admin UI read these to summarise an import run. The stub function
+  // below always throws, so no value of this type is ever constructed here.
+  importedCount: number;
+  skippedCount: number;
   warnings: string[];
 };
 
