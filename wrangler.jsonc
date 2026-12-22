@@ -9,7 +9,9 @@
   // first-party (no CORS, no proxy, no external host).
   //
   // P1-P10 compatibility changes applied:
-  //   P1: argon2-browser (WASM) replaces @node-rs/argon2
+  //   P1: on Workers, @node-rs/argon2 is aliased (see "alias" below) to
+  //       @phi-ag/argon2's argon2id WebAssembly module (static .wasm import;
+  //       same PHC hashes/params)
   //   P2: Prisma schema → SQLite, D1 migrations replace Prisma Migrate
   //   P3: Array columns → JSON
   //   P4: Enums stored as TEXT (Prisma handles validation)
@@ -19,8 +21,21 @@
   //   P8: express-rate-limit in-memory (per-isolate); Durable Objects optional later
   //   P9: express.static + SPA catch-all removed (Workers Static Assets handles it)
   //   P10: Client IP from CF-Connecting-IP (trust proxy enabled)
-  "name": "titanapt",
+  // Matches the Worker the repo's Cloudflare Workers Builds project deploys
+  // to (CI overrides the config name with "titanapt-web"), so a manual
+  // `wrangler deploy` targets the same production Worker.
+  "name": "titanapt-web",
   "main": "apps/api/dist/index.js",
+
+  // Module aliasing. @node-rs/argon2's package "browser" entry (browser.js)
+  // re-exports @node-rs/argon2-wasm32-wasi, a package it does not depend on
+  // and which cannot run in workerd (WASI + worker threads). Wrangler resolves
+  // the "browser" condition when bundling, so without this alias the bundle
+  // fails with: Could not resolve "@node-rs/argon2-wasm32-wasi".
+  // Point it at the Workers implementation of the same hash/verify API.
+  "alias": {
+    "@node-rs/argon2": "./apps/api/src/lib/argon2-workers.ts"
+  },
 
   // 2026-12-19. nodejs_compat required for Express + Prisma on Workers.
   "compatibility_date": "2026-12-19",

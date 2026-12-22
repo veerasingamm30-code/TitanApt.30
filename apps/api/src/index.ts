@@ -14,6 +14,13 @@ import { setEnv } from './env.js';
 import { initPrisma } from './prisma.js';
 import { type IncomingRequest, type ServerResponse, createResponse } from './micro-express.js';
 
+// Cloudflare Workers runtime detection. Wrangler statically replaces
+// process.env.NODE_ENV with "production" when bundling for deploy, so
+// NODE_ENV alone cannot tell a deployed Worker apart from the plain Node.js
+// servers below. WebSocketPair is a core Workers global that is undefined on
+// Node.js, so the Node server blocks never start inside workerd.
+const isWorkersRuntime = typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== 'undefined';
+
 /** Build an IncomingRequest from a Workers Request. */
 function buildRequest(request: Request): IncomingRequest {
   const url = new URL(request.url);
@@ -110,7 +117,7 @@ function microResponseToFetch(res: ServerResponse): Response {
 }
 
 /** Local Node.js dev server (used by `npm run dev`). */
-if (process.env.NODE_ENV !== 'production') {
+if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime) {
   const { env } = await import('./env.js');
   setEnv(process.env as Record<string, unknown>);
   await initPrisma();
@@ -222,7 +229,7 @@ if (process.env.NODE_ENV !== 'production') {
 // Railpack sets NODE_ENV=production and injects PORT; Railway's proxy reaches
 // the port the process binds (listen without a host = all interfaces).
 // ---------------------------------------------------------------------------
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' && !isWorkersRuntime) {
   setEnv(process.env as Record<string, unknown>);
   await initPrisma();
 

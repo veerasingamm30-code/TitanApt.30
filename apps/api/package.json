@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
+    "@phi-ag/argon2": "^0.6.5",
     "@prisma/adapter-d1": "^7.10.1",
     "@prisma/client": "6.19.3",
     "@titanapt/shared": "1.0.0",
     "@whatwg-node/server": "^0.13.3",
-    "argon2-browser": "^1.18.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

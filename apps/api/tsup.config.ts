@@ -26,7 +26,7 @@ export default defineConfig({
   outDir: 'dist',
   sourcemap: true,
   external: ['body-parser', 'raw-body', 'iconv-lite', 'fs', '@prisma/client'],
-  noExternal: ['@titanapt/shared', 'argon2-browser', '@whatwg-node/server'],
+  noExternal: ['@titanapt/shared', '@whatwg-node/server'],
   esbuildOptions(options) {
     options.loader = options.loader ?? {};
     options.loader['.wasm'] = 'file';

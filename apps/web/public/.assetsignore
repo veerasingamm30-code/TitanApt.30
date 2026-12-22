@@ -1,0 +1,8 @@
+# Cloudflare Pages-specific files (Pages advanced-mode proxy that forwards
+# /api/* and /health/* to the Railway backend). They are only meaningful for
+# the Pages deployment — the Workers deployment in wrangler.jsonc serves the
+# SPA as Static Assets and routes /api/* and /health/* to the Worker itself.
+# Keep them out of the Workers assets upload (Wrangler refuses to upload a
+# _worker.js file as a public static asset).
+_worker.js
+_routes.json
