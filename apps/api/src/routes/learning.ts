@@ -1,7 +1,7 @@
 // Workers-compatible learning hub routes.
 // P5: pdfjs-dist (require.resolve + filesystem font directory) removed.
 // Volume indexes are pre-built static data instead of runtime PDF indexing.
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import { z } from 'zod';
 import { LEARNING_VOLUMES } from '@titanapt/shared';
 import type { LearningVolumeDefinition } from '@titanapt/shared';

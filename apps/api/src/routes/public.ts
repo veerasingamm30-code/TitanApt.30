@@ -1,4 +1,4 @@
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import type { Company } from '@prisma/client';
 import { companySlugForMockSlug } from '@titanapt/shared';
 import { prisma } from '../prisma.js';

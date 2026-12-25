@@ -1,4 +1,4 @@
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { asyncHandler, conflict, notFound, parseBody } from '../lib/errors.js';

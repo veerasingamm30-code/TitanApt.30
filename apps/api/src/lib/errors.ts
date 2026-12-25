@@ -1,4 +1,4 @@
-import type { NextFunction, Request, RequestHandler, Response } from '../micro-express';
+import type { NextFunction, Request, RequestHandler, Response } from '../micro-express.js';
 import type { ZodSchema } from 'zod';
 
 export class AppError extends Error {

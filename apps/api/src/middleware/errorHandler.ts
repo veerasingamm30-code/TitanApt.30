@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from '../micro-express';
+import type { NextFunction, Request, Response } from '../micro-express.js';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/errors.js';
 import { env } from '../env.js';

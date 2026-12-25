@@ -4,7 +4,7 @@
 // For global rate limiting across Workers isolates, replace with Durable Objects
 // (see docs/CLOUDFLARE_MIGRATION.md P8).
 
-import type { NextFunction } from '../micro-express';
+import type { NextFunction } from '../micro-express.js';
 import { getEnv } from '../env.js';
 
 interface RateLimitEntry {

@@ -1,4 +1,4 @@
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import type { Company } from '@prisma/client';
 import { prisma } from '../prisma.js';
 import { asyncHandler, notFound } from '../lib/errors.js';

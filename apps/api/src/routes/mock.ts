@@ -1,4 +1,4 @@
-﻿import { Router } from '../micro-express';
+﻿import { Router } from '../micro-express.js';
 import { z } from 'zod';
 import { companySlugForMockSlug } from '@titanapt/shared';
 // Type-only: erased at compile time, so no Prisma Client runtime is loaded

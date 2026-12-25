@@ -1,7 +1,7 @@
 // Cross-entity search for the Dashboard search bar: topics, lessons, chapter
 // groups, IT companies, mock tests, study volumes, practice subjects and
 // navigation destinations. Case-insensitive partial matching with deduping.
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import { prisma } from '../prisma.js';
 import { asyncHandler, badRequest } from '../lib/errors.js';
 import { requireAuth } from '../middleware/auth.js';

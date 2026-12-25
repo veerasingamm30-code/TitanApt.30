@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from '../micro-express';
+import { Router, type Request, type Response } from '../micro-express.js';
 import { prisma } from '../prisma.js';
 
 export const healthRouter = Router();

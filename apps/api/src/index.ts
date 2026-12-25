@@ -21,6 +21,12 @@ import { type IncomingRequest, type ServerResponse, createResponse } from './mic
 // Node.js, so the Node server blocks never start inside workerd.
 const isWorkersRuntime = typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== 'undefined';
 
+// Vercel runs this file with its Express backend preset. `VERCEL`/`VERCEL_ENV`
+// are set automatically in Vercel Functions (and build/dev), so the module can
+// skip starting a standalone HTTP listener there and let Vercel invoke the
+// exported app per request instead.
+const isVercelRuntime = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+
 /** Build an IncomingRequest from a Workers Request. */
 function buildRequest(request: Request): IncomingRequest {
   const url = new URL(request.url);
@@ -54,10 +60,11 @@ function parseCookie(cookieHeader: string | undefined): Record<string, string> {
   return cookies;
 }
 
-/** Cloudflare Workers fetch handler. */
-export default {
-  async fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> {
-    const url = new URL(request.url);
+/** Cloudflare Workers fetch handler (wrangler entry, and attached to the
+ *  default export below so the same module also works as the Express app on
+ *  Vercel). */
+const workerFetch = async (request: Request, env: unknown, _ctx: unknown): Promise<Response> => {
+  const url = new URL(request.url);
 
     // Initialize environment bindings (replaces dotenv + fs.readFileSync)
     setEnv(env as Record<string, unknown>);
@@ -99,7 +106,6 @@ export default {
 
     // Serve static assets (built SPA) with SPA fallback for deep links
     return (env as any)?.ASSETS?.fetch(request) ?? new Response('Not found', { status: 404 });
-  },
 };
 
 function microResponseToFetch(res: ServerResponse): Response {
@@ -116,8 +122,19 @@ function microResponseToFetch(res: ServerResponse): Response {
   });
 }
 
+// Vercel Express preset: export the micro-express app (a Node
+// `(req, res)` request listener) as the default handler, initialized once
+// per Function instance. The Worker fetch handler stays available as a
+// property on the same default export so `wrangler.jsonc`'s `main` keeps
+// working when deployed to Cloudflare.
+if (isVercelRuntime && !isWorkersRuntime) {
+  await initPrisma();
+}
+
+export default Object.assign(app, { fetch: workerFetch });
+
 /** Local Node.js dev server (used by `npm run dev`). */
-if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime) {
+if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRuntime) {
   const { env } = await import('./env.js');
   setEnv(process.env as Record<string, unknown>);
   await initPrisma();
@@ -229,7 +246,7 @@ if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime) {
 // Railpack sets NODE_ENV=production and injects PORT; Railway's proxy reaches
 // the port the process binds (listen without a host = all interfaces).
 // ---------------------------------------------------------------------------
-if (process.env.NODE_ENV === 'production' && !isWorkersRuntime) {
+if (process.env.NODE_ENV === 'production' && !isWorkersRuntime && !isVercelRuntime) {
   setEnv(process.env as Record<string, unknown>);
   await initPrisma();
 

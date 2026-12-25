@@ -1,4 +1,4 @@
-﻿import type { NextFunction, Request, Response } from '../micro-express';
+﻿import type { NextFunction, Request, Response } from '../micro-express.js';
 import { randomBytes } from 'node:crypto';
 import { env, isProduction, getEnv } from '../env.js';
 import { AppError } from '../lib/errors.js';

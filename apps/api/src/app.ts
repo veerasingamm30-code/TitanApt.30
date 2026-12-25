@@ -1,4 +1,4 @@
-import { express } from './micro-express';
+import { express } from './micro-express.js';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';

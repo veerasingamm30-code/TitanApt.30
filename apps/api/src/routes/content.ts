@@ -1,4 +1,4 @@
-import { Router } from '../micro-express';
+import { Router } from '../micro-express.js';
 import { asyncHandler, notFound } from '../lib/errors.js';
 import { prisma } from '../prisma.js';
 import { requireAuth } from '../middleware/auth.js';

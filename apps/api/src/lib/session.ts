@@ -1,4 +1,4 @@
-import type { Request, Response } from '../micro-express';
+import type { Request, Response } from '../micro-express.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { User, UserProfile } from '@prisma/client';
 import { prisma } from '../prisma.js';

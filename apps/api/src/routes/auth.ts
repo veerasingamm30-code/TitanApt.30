@@ -1,7 +1,7 @@
 ﻿// Workers-compatible auth routes.
 // P6: Filesystem avatar writes removed — avatarData (BLOB) in D1 is the primary
 // storage. No local disk access in Cloudflare Workers.
-import { express, Router, type Request, type Response } from '../micro-express';
+import { express, Router, type Request, type Response } from '../micro-express.js';
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import { loginSchema, signupSchema } from '@titanapt/shared';
