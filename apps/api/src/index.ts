@@ -83,16 +83,21 @@ if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRunti
       };
       const mres: any = {
         statusCode: 200,
-        headers: {} as Record<string, string>,
+        headers: {} as Record<string, string | string[]>,
         ended: false,
         _body: undefined,
         locals: {},
         status(code: number) { this.statusCode = code; return this; },
         json(data: any) { this._body = JSON.stringify(data); this.setHeader('Content-Type', 'application/json'); this.ended = true; },
-        setHeader(name: string, value: string) { this.headers[name] = value; },
-        getHeader(name: string): string | undefined { return this.headers[name]; },
+        setHeader(name: string, value: string | string[]) { this.headers[name] = value; },
+        getHeader(name: string): string | string[] | undefined { return this.headers[name]; },
         removeHeader(name: string): void { delete this.headers[name]; },
-        append(name: string, value: string) { this.headers[name] = (this.headers[name] ?? '') + ', ' + value; },
+        append(name: string, value: string) {
+          const existing = this.headers[name];
+          if (existing === undefined) this.headers[name] = value;
+          else if (Array.isArray(existing)) existing.push(value);
+          else this.headers[name] = `${existing}, ${value}`;
+        },
         send(body: any) {
           // Binary bodies (avatar GET returns a Buffer/Uint8Array) must pass
           // through untouched — JSON.stringify turned them into
@@ -117,14 +122,16 @@ if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRunti
         },
         cookie(name: string, value: string, options: Record<string, any> = {}) {
           let cookie = `${name}=${encodeURIComponent(value)}`;
-          if (options.maxAge) cookie += `; Max-Age=${options.maxAge}`;
+          if (options.maxAge !== undefined) cookie += `; Max-Age=${options.maxAge}`;
           if (options.path) cookie += `; Path=${options.path}`;
           if (options.domain) cookie += `; Domain=${options.domain}`;
           if (options.secure) cookie += '; Secure';
           if (options.httpOnly) cookie += '; HttpOnly';
           if (options.sameSite) cookie += `; SameSite=${options.sameSite}`;
           const existing = this.headers['Set-Cookie'];
-          this.setHeader('Set-Cookie', existing ? `${existing}; ${cookie}` : cookie);
+          const cookies = existing === undefined ? [] : Array.isArray(existing) ? existing : [existing];
+          cookies.push(cookie);
+          this.headers['Set-Cookie'] = cookies;
         },
         clearCookie(name: string, options: Record<string, any> = {}) {
           this.cookie(name, '', { ...options, maxAge: 0, path: options.path ?? '/' });
@@ -132,7 +139,7 @@ if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRunti
       };
       app.handle(mreq, mres).then(() => {
         res.status(mres.statusCode);
-        for (const [key, value] of Object.entries(mres.headers) as [string, string | undefined][]) {
+        for (const [key, value] of Object.entries(mres.headers) as [string, string | string[] | undefined][]) {
           if (value !== undefined) res.setHeader(key, value);
         }
         if (mres._body !== undefined && mres._body !== null) {

@@ -58,6 +58,12 @@ describe('auth regression flows', () => {
     });
     expect(response.status).toBe(201);
     expect(response.body.data.user.email).toBe(email);
+    // session and CSRF cookies must be emitted as separate Set-Cookie headers
+    const setCookie = response.headers['set-cookie'];
+    const cookies: string[] = Array.isArray(setCookie) ? setCookie : [setCookie];
+    expect(cookies.some((cookie: string) => cookie.startsWith('ta_session='))).toBe(true);
+    expect(cookies.some((cookie: string) => cookie.startsWith('ta_csrf='))).toBe(true);
+    expect(cookies.every((cookie: string) => cookie.split('; ').filter((part: string) => /^ta_(session|csrf)=/.test(part)).length === 1)).toBe(true);
     // never leak credential material
     expect(JSON.stringify(response.body)).not.toContain('passwordHash');
     expect(JSON.stringify(response.body)).not.toContain(password);
@@ -106,7 +112,12 @@ describe('auth regression flows', () => {
 
   it('ends the session on logout', async () => {
     csrf = await bootstrapCsrf();
-    await post('/api/auth/logout', {}).expect(200);
+    const logout = await post('/api/auth/logout', {}).expect(200);
+    const setCookie = logout.headers['set-cookie'];
+    const cookies: string[] = Array.isArray(setCookie) ? setCookie : [setCookie];
+    const cleared = cookies.find((cookie: string) => cookie.startsWith('ta_session='));
+    expect(cleared).toBeDefined();
+    expect(cleared).toMatch(/Max-Age=0/i);
     const me = await agent.get('/api/auth/me');
     expect(me.status).toBe(401);
   });

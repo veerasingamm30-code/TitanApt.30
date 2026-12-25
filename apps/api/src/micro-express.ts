@@ -53,7 +53,7 @@ interface IncomingRequest {
 
 interface ServerResponse {
   statusCode: number;
-  headers: Record<string, string>;
+  headers: Record<string, string | string[]>;
   locals: Record<string, any>;
   ended: boolean;
   _body: any;
@@ -61,7 +61,7 @@ interface ServerResponse {
   json(data: any): void;
   cookie(name: string, value: string, options?: Record<string, any>): void;
   clearCookie(name: string, options?: Record<string, any>): void;
-  setHeader(name: string, value: string): void;
+  setHeader(name: string, value: string | string[]): void;
   send(body: any): void;
   end(body?: any): void;
   append(name: string, value: string): void;
@@ -158,22 +158,24 @@ function createResponse(): ServerResponse {
     },
     cookie(name: string, value: string, options: Record<string, any> = {}) {
       let cookie = `${name}=${encodeURIComponent(value)}`;
-      if (options.maxAge) cookie += `; Max-Age=${options.maxAge}`;
+      if (options.maxAge !== undefined) cookie += `; Max-Age=${options.maxAge}`;
       if (options.path) cookie += `; Path=${options.path}`;
       if (options.domain) cookie += `; Domain=${options.domain}`;
       if (options.secure) cookie += '; Secure';
       if (options.httpOnly) cookie += '; HttpOnly';
       if (options.sameSite) cookie += `; SameSite=${options.sameSite}`;
       const existing = this.headers['Set-Cookie'];
-      this.setHeader('Set-Cookie', existing ? `${existing}; ${cookie}` : cookie);
+      const cookies = existing === undefined ? [] : Array.isArray(existing) ? existing : [existing];
+      cookies.push(cookie);
+      this.headers['Set-Cookie'] = cookies;
     },
     clearCookie(name: string, options: Record<string, any> = {}) {
       this.cookie(name, '', { ...options, maxAge: 0, path: options.path ?? '/' });
     },
-    setHeader(name: string, value: string) {
+    setHeader(name: string, value: string | string[]) {
       this.headers[name] = value;
     },
-    getHeader(name: string): string | undefined {
+    getHeader(name: string): string | string[] | undefined {
       return this.headers[name];
     },
     removeHeader(name: string): void {
@@ -181,7 +183,9 @@ function createResponse(): ServerResponse {
     },
     append(name: string, value: string) {
       const existing = this.headers[name];
-      this.headers[name] = existing ? `${existing}, ${value}` : value;
+      if (existing === undefined) this.headers[name] = value;
+      else if (Array.isArray(existing)) existing.push(value);
+      else this.headers[name] = `${existing}, ${value}`;
     },
     send(body: any) {
       if (typeof body === 'string') {
@@ -208,7 +212,14 @@ function createResponse(): ServerResponse {
 }
 
 function responseToFetch(res: ServerResponse): globalThis.Response {
-  const headers = new Headers(res.headers as Record<string, string>);
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(res.headers)) {
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item);
+    } else {
+      headers.set(key, value);
+    }
+  }
   let body: BodyInit | null = null;
   if (res._body !== undefined && res._body !== null) {
     if (typeof res._body === 'string') body = res._body;
