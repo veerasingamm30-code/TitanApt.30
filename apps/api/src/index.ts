@@ -107,6 +107,14 @@ if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRunti
           }
           this.ended = true;
         },
+        end(body?: any) {
+          if (this.ended) return this;
+          if (body !== undefined && body !== null) {
+            this._body = typeof body === 'string' || body instanceof Uint8Array ? body : String(body);
+          }
+          this.ended = true;
+          return this;
+        },
         cookie(name: string, value: string, options: Record<string, any> = {}) {
           let cookie = `${name}=${encodeURIComponent(value)}`;
           if (options.maxAge) cookie += `; Max-Age=${options.maxAge}`;

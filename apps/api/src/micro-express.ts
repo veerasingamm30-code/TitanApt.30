@@ -63,6 +63,7 @@ interface ServerResponse {
   clearCookie(name: string, options?: Record<string, any>): void;
   setHeader(name: string, value: string): void;
   send(body: any): void;
+  end(body?: any): void;
   append(name: string, value: string): void;
   [key: string]: any;
 }
@@ -193,6 +194,14 @@ function createResponse(): ServerResponse {
         this.setHeader('Content-Type', 'application/json');
       }
       this.ended = true;
+    },
+    end(body?: any) {
+      if (this.ended) return this;
+      if (body !== undefined && body !== null) {
+        this._body = typeof body === 'string' || body instanceof Uint8Array ? body : String(body);
+      }
+      this.ended = true;
+      return this;
     },
   };
   return res;
