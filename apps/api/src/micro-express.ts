@@ -6,6 +6,8 @@
 // Routes import { Router } from './micro-express.js' instead of 'express'.
 // app.ts imports { express } from './micro-express.js' instead of 'express'.
 
+import http from 'node:http';
+
 type NextFunction = (err?: any) => void;
 type Handler = (req: IncomingRequest, res: ServerResponse, next: NextFunction) => void | Promise<void>;
 type ErrorHandler = (err: any, req: IncomingRequest, res: ServerResponse, next: NextFunction) => void | Promise<void>;
@@ -469,10 +471,14 @@ function express() {
     get(setting: string) {
       return settings.get(setting);
     },
-    listen(port: number, cb?: () => void) {
-      // Local Node.js dev: not used on Workers
-      if (cb) cb();
-      return { close: () => {} };
+    listen(...args: any[]) {
+      // Match real Express: create a Node HTTP server around the app and
+      // delegate to its listen(). Vercel's Node runtime invokes `app.listen`
+      // to start a server-mode entrypoint and expects the callback to run
+      // with the real http.Server as `this`; the old no-op stub returned a
+      // bare object, which crashed startup with "Missing server.address()".
+      const server = http.createServer(app);
+      return (server.listen as (...a: any[]) => http.Server)(...args);
     },
   });
   return app;
