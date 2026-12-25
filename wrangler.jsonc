@@ -25,7 +25,7 @@
   // to (CI overrides the config name with "titanapt-web"), so a manual
   // `wrangler deploy` targets the same production Worker.
   "name": "titanapt-web",
-  "main": "apps/api/dist/index.js",
+  "main": "apps/api/dist/worker.js",
 
   // Module aliasing. @node-rs/argon2's package "browser" entry (browser.js)
   // re-exports @node-rs/argon2-wasm32-wasi, a package it does not depend on

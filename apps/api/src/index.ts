@@ -1,8 +1,11 @@
-// Entry point used by both `npm run build` (tsup) and `wrangler deploy`.
-// Exports a default fetch handler for Cloudflare Workers that wraps the
-// micro-express app. For local Node.js development, `npm run dev` uses
-// tsx watch on this file via the `dev` script. In production (e.g. Railway)
-// the bottom of this file starts a real Node.js HTTP server.
+// API entry point.
+//
+// - Vercel (Express preset): default-exports the micro-express app, a Node
+//   `(req, res)` request listener. Vercel invokes it per request.
+// - Local development (`npm run dev`): starts the dev listener below.
+// - Plain Node production hosts (e.g. Railway): starts a real HTTP server.
+// - Cloudflare Workers: uses `src/worker.ts` (wrangler.jsonc `main`), which
+//   wraps the same app with the Fetch API adapter.
 
 // Must stay first: loads .env (dev) and calls setEnv(process.env) before
 // ./app.js is evaluated — app.ts computes its CORS origins and CSP
@@ -12,7 +15,6 @@ import http from 'node:http';
 import { app } from './app.js';
 import { setEnv } from './env.js';
 import { initPrisma } from './prisma.js';
-import { type IncomingRequest, type ServerResponse, createResponse } from './micro-express.js';
 
 // Cloudflare Workers runtime detection. Wrangler statically replaces
 // process.env.NODE_ENV with "production" when bundling for deploy, so
@@ -27,111 +29,15 @@ const isWorkersRuntime = typeof (globalThis as { WebSocketPair?: unknown }).WebS
 // exported app per request instead.
 const isVercelRuntime = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
-/** Build an IncomingRequest from a Workers Request. */
-function buildRequest(request: Request): IncomingRequest {
-  const url = new URL(request.url);
-  const headers: Record<string, string | string[] | undefined> = {};
-  request.headers.forEach((value, key) => {
-    headers[key] = value;
-  });
-  return {
-    method: request.method,
-    url: request.url,
-    path: url.pathname,
-    query: Object.fromEntries(url.searchParams) as Record<string, string | string[]>,
-    params: {},
-    headers,
-    ip: request.headers.get('CF-Connecting-IP') ?? 'unknown',
-    body: {},
-    cookies: parseCookie(typeof headers.cookie === 'string' ? headers.cookie : Array.isArray(headers.cookie) ? headers.cookie.join(',') : undefined),
-    locals: {},
-  };
-}
-
-function parseCookie(cookieHeader: string | undefined): Record<string, string> {
-  const cookies: Record<string, string> = {};
-  if (!cookieHeader) return cookies;
-  for (const pair of cookieHeader.split(';')) {
-    const eq = pair.indexOf('=');
-    if (eq > 0) {
-      cookies[pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
-    }
-  }
-  return cookies;
-}
-
-/** Cloudflare Workers fetch handler (wrangler entry, and attached to the
- *  default export below so the same module also works as the Express app on
- *  Vercel). */
-const workerFetch = async (request: Request, env: unknown, _ctx: unknown): Promise<Response> => {
-  const url = new URL(request.url);
-
-    // Initialize environment bindings (replaces dotenv + fs.readFileSync)
-    setEnv(env as Record<string, unknown>);
-
-    // Initialize Prisma with PostgreSQL DATABASE_URL (D1 binding ignored locally)
-    initPrisma((env as any)?.DB);
-
-    // Route API and health requests to the micro-express app
-    if (url.pathname.startsWith('/api') || url.pathname.startsWith('/health')) {
-      const req = buildRequest(request);
-      const res = createResponse();
-
-      // Read body if present
-      if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
-        const ct = request.headers.get('content-type') ?? '';
-        if (ct.includes('application/json')) {
-          try {
-            req.body = await request.json();
-          } catch {
-            req.body = {};
-          }
-        } else {
-          // Any non-JSON body (avatar uploads use application/octet-stream)
-          // arrives as raw bytes; the bodyParser middleware turns the
-          // ArrayBuffer into a Buffer. The previous whitelist (multipart/*/*/
-          // empty) dropped octet-stream uploads, so the route saw no body and
-          // answered EMPTY_FILE.
-          try {
-            req.body = await request.arrayBuffer();
-          } catch {
-            req.body = {};
-          }
-        }
-      }
-
-      await app.handle(req, res);
-      return microResponseToFetch(res);
-    }
-
-    // Serve static assets (built SPA) with SPA fallback for deep links
-    return (env as any)?.ASSETS?.fetch(request) ?? new Response('Not found', { status: 404 });
-};
-
-function microResponseToFetch(res: ServerResponse): Response {
-  const headers = new Headers(res.headers as Record<string, string>);
-  let body: BodyInit | null = null;
-  if (res._body !== undefined && res._body !== null) {
-    if (typeof res._body === 'string') body = res._body;
-    else if (res._body instanceof Uint8Array) body = res._body as unknown as BodyInit;
-    else body = String(res._body);
-  }
-  return new Response(body, {
-    status: res.statusCode,
-    headers,
-  });
-}
-
 // Vercel Express preset: export the micro-express app (a Node
 // `(req, res)` request listener) as the default handler, initialized once
-// per Function instance. The Worker fetch handler stays available as a
-// property on the same default export so `wrangler.jsonc`'s `main` keeps
-// working when deployed to Cloudflare.
+// per Function instance. Keep this a plain function export — attaching a
+// `.fetch` property makes Vercel choose its Web Fetch handler path instead.
 if (isVercelRuntime && !isWorkersRuntime) {
   await initPrisma();
 }
 
-export default Object.assign(app, { fetch: workerFetch });
+export default app;
 
 /** Local Node.js dev server (used by `npm run dev`). */
 if (process.env.NODE_ENV !== 'production' && !isWorkersRuntime && !isVercelRuntime) {
